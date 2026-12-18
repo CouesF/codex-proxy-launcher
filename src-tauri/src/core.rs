@@ -139,6 +139,9 @@ pub fn validate_config(config: &CodexProxyConfig) -> Result<(), String> {
     if config.port == 0 {
         return Err("代理端口必须是 1 到 65535 之间的整数。".into());
     }
+    if config.protocol == ProxyProtocol::HttpsAuth {
+        validate_credentials(&config.username, &config.password)?;
+    }
     if config.bypass_list.len() > 2048 || config.bypass_list.contains(['\r', '\n', '\0']) {
         return Err("绕过地址格式错误。".into());
     }
@@ -147,6 +150,22 @@ pub fn validate_config(config: &CodexProxyConfig) -> Result<(), String> {
     }
     for entry in &config.whitelist {
         normalize_whitelist_entry(entry)?;
+    }
+    Ok(())
+}
+
+fn validate_credentials(username: &str, password: &str) -> Result<(), String> {
+    if username.is_empty() || password.is_empty() {
+        return Err("HTTPS 认证代理需要填写账号和密码。".into());
+    }
+    if username.len() > 256 || password.len() > 256 {
+        return Err("代理账号或密码过长。".into());
+    }
+    if username.contains(':') {
+        return Err("代理账号不能包含冒号。".into());
+    }
+    if username.chars().chain(password.chars()).any(char::is_control) {
+        return Err("代理账号或密码包含无效字符。".into());
     }
     Ok(())
 }
@@ -203,7 +222,9 @@ pub fn proxy_url(config: &CodexProxyConfig) -> Result<String, String> {
     validate_config(config)?;
     let protocol = match config.protocol {
         ProxyProtocol::Socks5 => "socks5",
-        ProxyProtocol::Http => "http",
+        // The only HttpsAuth caller-visible URL is the loopback forwarder,
+        // which `forwarder::resolve` already rewrites to a plain HTTP config.
+        ProxyProtocol::Http | ProxyProtocol::HttpsAuth => "http",
     };
     Ok(format!(
         "{protocol}://{}:{}",
@@ -216,7 +237,7 @@ pub fn app_server_proxy_url(config: &CodexProxyConfig) -> Result<String, String>
     let url = proxy_url(config)?;
     Ok(match config.protocol {
         ProxyProtocol::Socks5 => url.replacen("socks5:", "socks5h:", 1),
-        ProxyProtocol::Http => url,
+        ProxyProtocol::Http | ProxyProtocol::HttpsAuth => url,
     })
 }
 
@@ -434,5 +455,28 @@ mod tests {
         assert_eq!(shell_quote("Codex's.app"), "'Codex'\"'\"'s.app'");
         #[cfg(target_os = "windows")]
         assert_eq!(powershell_quote("Codex's.exe"), "'Codex''s.exe'");
+    }
+
+    #[test]
+    fn https_auth_requires_valid_credentials() {
+        let mut config = CodexProxyConfig {
+            protocol: ProxyProtocol::HttpsAuth,
+            host: "proxy.example.com".into(),
+            port: 443,
+            username: "user".into(),
+            password: "pass".into(),
+            ..CodexProxyConfig::default()
+        };
+        assert!(validate_config(&config).is_ok());
+        config.password.clear();
+        assert!(validate_config(&config).is_err());
+        config.password = "pass".into();
+        config.username = "a:b".into();
+        assert!(validate_config(&config).is_err());
+        config.username = "user".into();
+        config.password = "pa\nss".into();
+        assert!(validate_config(&config).is_err());
+        config.password = "hunter2-secret".into();
+        assert!(!format!("{config:?}").contains("hunter2"));
     }
 }

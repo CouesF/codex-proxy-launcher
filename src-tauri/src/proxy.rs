@@ -33,7 +33,7 @@ pub fn test(config: &CodexProxyConfig, logger: &AppLogger) -> ProxyTestResult {
                     "代理端口、{} 握手和 HTTPS 请求均成功。",
                     match config.protocol {
                         ProxyProtocol::Socks5 => "SOCKS5",
-                        ProxyProtocol::Http => "HTTP",
+                        ProxyProtocol::Http | ProxyProtocol::HttpsAuth => "HTTP",
                     }
                 ),
                 proxy_address,
@@ -71,7 +71,7 @@ fn test_inner(config: &CodexProxyConfig, timeout: Duration) -> Result<(), ProxyT
         .map_err(tcp_error)?;
     match config.protocol {
         ProxyProtocol::Socks5 => negotiate_socks(&mut stream)?,
-        ProxyProtocol::Http => negotiate_http(&mut stream)?,
+        ProxyProtocol::Http | ProxyProtocol::HttpsAuth => negotiate_http(&mut stream)?,
     }
     verify_https(stream, remaining(deadline)?)
 }

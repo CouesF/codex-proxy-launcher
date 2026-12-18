@@ -82,7 +82,13 @@ impl SettingsStore {
             "{}\n",
             serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?
         );
-        fs::write(&temporary, text).map_err(|error| error.to_string())?;
+        // Create the file as 0600 from the start: it may hold the proxy password.
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&temporary).map_err(|error| error.to_string())?;
+        std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|error| error.to_string())?;
         #[cfg(unix)]
         fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))
             .map_err(|error| error.to_string())?;

@@ -1,10 +1,12 @@
-export type ProxyProtocol = 'socks5' | 'http'
+export type ProxyProtocol = 'socks5' | 'http' | 'httpsauth'
 
 export interface CodexProxyConfig {
   enabled: boolean
   protocol: ProxyProtocol
   host: string
   port: number
+  username: string
+  password: string
   bypassList: string
   whitelist: string[]
   closeExistingInstance: boolean
@@ -98,6 +100,8 @@ export const defaultConfig: Readonly<CodexProxyConfig> = Object.freeze({
   protocol: 'socks5',
   host: '127.0.0.1',
   port: 7890,
+  username: '',
+  password: '',
   bypassList:
     'localhost;127.0.0.1;[::1];<local>;10.0.0.0/8;172.16.0.0/12;192.168.0.0/16;169.254.0.0/16;fc00::/7;fe80::/10',
   whitelist: [],

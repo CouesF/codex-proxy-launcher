@@ -659,7 +659,7 @@ pub fn build_launch_script(
     let open_args = build_open_arguments(app_path, &launch_args, &environment);
     let proxy_test_url = match config.protocol {
         ProxyProtocol::Socks5 => app_server_proxy_url(config)?,
-        ProxyProtocol::Http => proxy_url(config)?,
+        ProxyProtocol::Http | ProxyProtocol::HttpsAuth => proxy_url(config)?,
     };
     let mut lines = vec![
         "set -euo pipefail".into(),
@@ -777,7 +777,7 @@ pub fn build_launch_script(
     let environment = proxy_environment(config)?;
     let proxy_test_url = match config.protocol {
         ProxyProtocol::Socks5 => app_server_proxy_url(config)?,
-        ProxyProtocol::Http => proxy_url(config)?,
+        ProxyProtocol::Http | ProxyProtocol::HttpsAuth => proxy_url(config)?,
     };
     let argument_line = launch_args
         .iter()

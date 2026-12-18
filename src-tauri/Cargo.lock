@@ -540,6 +540,7 @@ name = "codex-proxy-launcher"
 version = "0.3.6"
 dependencies = [
  "arboard",
+ "base64 0.22.1",
  "dunce",
  "native-tls",
  "regex",
@@ -549,6 +550,8 @@ dependencies = [
  "tauri",
  "tauri-build",
  "thiserror 2.0.19",
+ "tokio",
+ "tokio-native-tls",
  "url",
 ]
 
@@ -3889,6 +3892,16 @@ dependencies = [
  "pin-project-lite",
  "socket2",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tokio-native-tls"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbae76ab933c85776efabc971569dd6119c580d8f5d448769dec1764bf796ef2"
+dependencies = [
+ "native-tls",
+ "tokio",
 ]
 
 [[package]]

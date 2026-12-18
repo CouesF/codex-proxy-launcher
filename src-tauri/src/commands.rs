@@ -6,13 +6,14 @@ use arboard::Clipboard;
 use tauri::{Manager, State};
 
 use crate::detector;
+use crate::forwarder::{self, ForwarderHub};
 use crate::launcher::{self, LauncherState};
 use crate::logger::AppLogger;
 use crate::proxy;
 use crate::store::SettingsStore;
 use crate::types::{
     ActionResult, CodexAppInfo, CodexProxyConfig, CodexStatus, LaunchResult, ProxyTestResult,
-    TrafficVerificationResult,
+    ProxyTestStage, TrafficVerificationResult,
 };
 
 #[derive(Clone)]
@@ -21,6 +22,7 @@ pub struct AppState {
     logger: AppLogger,
     home: PathBuf,
     launcher: Arc<Mutex<LauncherState>>,
+    forwarders: Arc<ForwarderHub>,
 }
 
 fn detect_current(state: &AppState) -> CodexAppInfo {
@@ -82,7 +84,22 @@ pub async fn test_proxy(
     state: State<'_, AppState>,
 ) -> Result<ProxyTestResult, String> {
     let state = state.inner().clone();
-    blocking(move || Ok(proxy::test(&config, &state.logger))).await
+    blocking(move || {
+        let effective = match forwarder::resolve(&state.forwarders, &config, &state.logger) {
+            Ok(value) => value,
+            Err(message) => {
+                return Ok(ProxyTestResult {
+                    success: false,
+                    latency: None,
+                    message,
+                    proxy_address: "无效配置".into(),
+                    stage: ProxyTestStage::Validation,
+                })
+            }
+        };
+        Ok(proxy::test(&effective, &state.logger))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -93,6 +110,7 @@ pub async fn copy_launch_script(
     let state = state.inner().clone();
     blocking(move || {
         let config = state.store.save_config(config)?;
+        let config = forwarder::resolve(&state.forwarders, &config, &state.logger)?;
         let info = detect_current(&state);
         state.logger.ensure_directory()?;
         let script = launcher::build_launch_script(&info, &config, state.logger.directory())?;
@@ -115,6 +133,7 @@ pub async fn launch_codex(
     let state = state.inner().clone();
     blocking(move || {
         let config = state.store.save_config(config)?;
+        let config = forwarder::resolve(&state.forwarders, &config, &state.logger)?;
         let info = detect_current(&state);
         Ok(launcher::launch_with_proxy(
             &info,
@@ -149,6 +168,7 @@ pub async fn verify_proxy_traffic(
     let state = state.inner().clone();
     blocking(move || {
         let config = state.store.save_config(config)?;
+        let config = forwarder::resolve(&state.forwarders, &config, &state.logger)?;
         Ok(launcher::verify_proxy_traffic(
             &config,
             &state.launcher,
@@ -213,6 +233,7 @@ pub fn run() {
                 logger: AppLogger::new(&log_directory),
                 home,
                 launcher: Arc::new(Mutex::new(LauncherState::default())),
+                forwarders: Arc::new(ForwarderHub::new()),
             });
             Ok(())
         })

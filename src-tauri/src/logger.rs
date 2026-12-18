@@ -77,7 +77,7 @@ fn redact_sensitive(input: &str) -> String {
                 "$1 [REDACTED]",
             ),
             (
-                Regex::new(r"(?i)\b(https?|socks5)://([^/\s:@]+):([^@\s/]+)@").unwrap(),
+                Regex::new(r"(?i)\b(https?|socks5h?)://([^/\s:@]+):([^@\s/]+)@").unwrap(),
                 "$1://[REDACTED]@",
             ),
             (

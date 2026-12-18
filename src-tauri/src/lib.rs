@@ -1,6 +1,7 @@
 mod commands;
 mod core;
 mod detector;
+mod forwarder;
 mod launcher;
 mod logger;
 mod proxy;

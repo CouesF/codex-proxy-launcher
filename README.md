@@ -17,7 +17,7 @@
 - Windows 商店版通过系统包激活接口携带 Chromium 参数启动；启动器短暂写入并恢复 `~/.codex/.env`，供 app-server 在启动时读取代理环境变量；
 - 优先使用商店安装清单声明的桌面入口（Codex 的入口也可能名为 `ChatGPT.exe`），并兼容 WindowsApps 目录映射下的进程识别；
 - 支持手动选择其他位置的 `.app` 或 `.exe`；
-- 支持 SOCKS5 和 HTTP CONNECT 代理；
+- 支持 SOCKS5 和 HTTP CONNECT 代理，以及带账号密码的 HTTPS 代理（TLS + Basic 认证）；
 - 启动前检查 TCP 端口、代理握手和 HTTPS 请求；
 - 同时配置 Chromium 参数和 app-server 代理环境变量；
 - 保存用户直连白名单，支持网址、域名、IP 与 CIDR；
@@ -57,7 +57,7 @@ SmartScreen 或 macOS Gatekeeper 可能显示未知发布者提示；请只从�
 
 1. 启动 Clash、Surge、V2Ray 或其他代理软件。
 2. 打开代理启动器并确认检测到正确的 Codex/ChatGPT 应用。
-3. 选择 SOCKS5 或 HTTP，填写代理主机和端口。
+3. 选择 SOCKS5、HTTP 或 HTTPS（账号密码），填写代理主机和端口（HTTPS 另填账号和密码）。
 4. 点击“测试代理”。
 5. 保持“启动前退出已有 Codex”开启，点击“代理启动 Codex”。
 6. 在 Codex 中发起一个新请求。
@@ -98,6 +98,17 @@ Codex 代理启动器
        Windows 普通版: 独立创建 Codex.exe 进程
        Windows 商店版: 包激活接口 + 短暂的 ~/.codex/.env
 ```
+
+HTTPS（账号密码）模式下，启动器在 `127.0.0.1` 开一个临时端口作为本机转发器：
+Codex 的 Chromium 参数和 app-server 环境变量都指向该本地 HTTP 端口，转发器
+自己通过 TLS 连接上游代理并在 `CONNECT` 中附带 `Proxy-Authorization: Basic`。
+转发器直连上游，不经过 Clash 等其他代理（`*.sslip.io` 主机名直接取其中的 IP，
+不依赖 DNS；若解析到 Clash fake-ip 段 `198.18.0.0/15` 会拒绝）；上游失败时返回
+502，绝不回退直连；上游 407 也会转成 502，避免 Chromium 弹出认证框。账号密码
+只保存在启动器进程和 `0600` 的本机配置里，不会出现在命令行、环境变量、复制的
+脚本或日志中。启动器退出后转发器随之关闭，Codex 将无法联网，需要重新通过启动器
+启动。注意：同一台机器上的其他本地进程也能使用该临时端口。若开启了 Clash 的
+TUN/全局模式，请给上游代理 IP 添加 `DIRECT` 规则。
 
 SOCKS5 模式下，Chromium 使用 `socks5://`。macOS/Linux 的 app-server
 环境变量使用 `socks5h://`，让域名解析也通过 SOCKS 代理完成；Windows
@@ -214,7 +225,7 @@ net-log 可能包含访问域名和连接信息，不受启动器的日志脱敏
 
 - Windows 当前只发布 x64 便携 ZIP；
 - 当前不支持 Linux；
-- 当前不支持带用户名和密码认证的 SOCKS5/HTTP 代理；
+- 带认证的代理只支持上述 HTTPS（账号密码）模式；SOCKS5/HTTP 模式仍不支持认证；
 - 必须退出已有 Codex 实例后重新启动，代理参数才能可靠生效；
 - “验证实际流量”依赖启用 Chromium net-log；
 - Codex/ChatGPT 后续版本可能调整安装位置、运行时或启动参数。

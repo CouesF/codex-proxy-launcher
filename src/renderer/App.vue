@@ -46,11 +46,13 @@ const whitelistInput = ref('')
 const initialized = ref(false)
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
-const proxyAddress = computed(
-  () =>
-    `${config.protocol}://${config.host || '—'}:${
-      Number.isFinite(config.port) ? config.port : '—'
-    }`,
+const isAuthProxy = computed(() => config.protocol === 'httpsauth')
+const proxyAddress = computed(() =>
+  isAuthProxy.value
+    ? 'http://127.0.0.1:<本机转发端口>'
+    : `${config.protocol}://${config.host || '—'}:${
+        Number.isFinite(config.port) ? config.port : '—'
+      }`,
 )
 const appServerProxyAddress = computed(() =>
   config.protocol === 'socks5'
@@ -65,7 +67,11 @@ const configValid = computed(
     config.host.trim().length > 0 &&
     Number.isInteger(config.port) &&
     config.port >= 1 &&
-    config.port <= 65_535,
+    config.port <= 65_535 &&
+    (!isAuthProxy.value ||
+      (config.username.length > 0 &&
+        !config.username.includes(':') &&
+        config.password.length > 0)),
 )
 const trafficState = computed(() =>
   launchResult.value?.trafficVerified
@@ -403,6 +409,7 @@ function readableError(error: unknown): string {
             >
               <option value="socks5">SOCKS5</option>
               <option value="http">HTTP</option>
+              <option value="httpsauth">HTTPS（账号密码）</option>
             </select>
           </label>
           <label class="host-field">
@@ -423,6 +430,30 @@ function readableError(error: unknown): string {
               max="65535"
             />
           </label>
+          <template v-if="isAuthProxy">
+            <label class="host-field">
+              <span>账号</span>
+              <input
+                v-model="config.username"
+                :disabled="!config.enabled"
+                autocomplete="off"
+              />
+            </label>
+            <label class="host-field">
+              <span>密码</span>
+              <input
+                v-model="config.password"
+                :disabled="!config.enabled"
+                type="password"
+                autocomplete="off"
+              />
+            </label>
+            <small class="full">
+              启动器会在本机 127.0.0.1 开一个临时转发端口，由它通过 TLS
+              连接上述代理并附带账号密码；Codex 只连接本机端口，不会直连。启动器退出后
+              Codex 将无法联网（不会回退直连）。账号密码以 0600 权限保存在本机配置文件中。
+            </small>
+          </template>
           <div class="full built-in-bypass">
             <span class="field-label">内置直连规则</span>
             <code>{{ config.bypassList }}</code>

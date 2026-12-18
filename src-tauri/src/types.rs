@@ -2,18 +2,35 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::DEFAULT_BYPASS_LIST;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CodexProxyConfig {
     pub enabled: bool,
     pub protocol: ProxyProtocol,
     pub host: String,
     pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub password: String,
     pub bypass_list: String,
     #[serde(default)]
     pub whitelist: Vec<String>,
     pub close_existing_instance: bool,
     pub enable_debug_log: bool,
+}
+
+impl std::fmt::Debug for CodexProxyConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CodexProxyConfig")
+            .field("enabled", &self.enabled)
+            .field("protocol", &self.protocol)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("password", &"[REDACTED]")
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for CodexProxyConfig {
@@ -23,6 +40,8 @@ impl Default for CodexProxyConfig {
             protocol: ProxyProtocol::Socks5,
             host: "127.0.0.1".into(),
             port: 7890,
+            username: String::new(),
+            password: String::new(),
             bypass_list: DEFAULT_BYPASS_LIST.into(),
             whitelist: Vec::new(),
             close_existing_instance: true,
@@ -36,6 +55,9 @@ impl Default for CodexProxyConfig {
 pub enum ProxyProtocol {
     Socks5,
     Http,
+    /// HTTP proxy reached over TLS with Basic credentials. Chromium cannot
+    /// carry credentials, so a loopback forwarder terminates this hop.
+    HttpsAuth,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
