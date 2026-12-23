@@ -11,6 +11,16 @@ pub const DEFAULT_BYPASS_LIST: &str = concat!(
     "fc00::/7;fe80::/10"
 );
 
+pub const SINGAPORE_TZ: &str = "Asia/Singapore";
+
+pub fn with_singapore_timezone(
+    mut environment: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    environment.retain(|(name, _)| name != "TZ");
+    environment.push(("TZ".into(), SINGAPORE_TZ.into()));
+    environment
+}
+
 pub fn normalize_bypass_list(value: &str) -> String {
     let mut entries = DEFAULT_BYPASS_LIST
         .split(';')
@@ -279,6 +289,42 @@ pub fn proxy_environment(config: &CodexProxyConfig) -> Result<Vec<(String, Strin
     Ok(environment)
 }
 
+/// Proxy environment for Go CLIs such as `agy`. Prefer `socks5://` over
+/// `socks5h://`, and keep HTTPS-auth traffic on the local HTTP forwarder.
+pub fn cli_proxy_environment(config: &CodexProxyConfig) -> Result<Vec<(String, String)>, String> {
+    validate_config(config)?;
+    if !config.enabled {
+        return Ok(Vec::new());
+    }
+    let url = if cfg!(target_os = "windows") && config.protocol == ProxyProtocol::Socks5 {
+        proxy_url(config)?.replacen("socks5:", "http:", 1)
+    } else {
+        proxy_url(config)?
+    };
+    let mut environment = [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+    ]
+    .into_iter()
+    .map(|name| (name.into(), url.clone()))
+    .collect::<Vec<_>>();
+    let no_proxy = effective_bypass_list(config)?
+        .split([';', ','])
+        .map(str::trim)
+        .filter(|entry| !(entry.is_empty() || entry.starts_with('<') && entry.ends_with('>')))
+        .collect::<Vec<_>>()
+        .join(",");
+    if !no_proxy.is_empty() {
+        environment.push(("NO_PROXY".into(), no_proxy.clone()));
+        environment.push(("no_proxy".into(), no_proxy));
+    }
+    Ok(environment)
+}
+
 pub fn launch_arguments(
     config: &CodexProxyConfig,
     net_log_path: Option<&Path>,
@@ -374,6 +420,8 @@ mod tests {
             )
             .into()
         )));
+        let with_timezone = with_singapore_timezone(environment);
+        assert!(with_timezone.contains(&("TZ".into(), SINGAPORE_TZ.into())));
     }
 
     #[test]

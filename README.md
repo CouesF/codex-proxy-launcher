@@ -1,17 +1,29 @@
-# Codex 代理启动器
+# 代理启动器
 
-一个面向 macOS 和 Windows 的 Codex / ChatGPT 桌面客户端代理启动工具。
-桌面外壳使用 Tauri 2，网络检测与启动逻辑由 Rust 实现。
+一个面向 macOS 和 Windows 的本机代理启动工具，可分别服务 Codex、
+Antigravity 桌面端和 `agy` CLI。桌面外壳使用 Tauri 2，网络检测与启动
+逻辑由 Rust 实现。
 
-它会同时为 Chromium 网络层传入代理参数，并为 Codex app-server 设置
-代理环境变量。界面会分别显示“代理是否可达”“启动参数是否传入”和
+它会为 Chromium 网络层传入代理参数，并为后台进程和 `agy` 设置代理
+环境变量。界面会分别显示“代理是否可达”“启动参数是否传入”和
 “实际流量是否有证据”，避免把应用成功启动误认为代理已经生效。
 
-> 本项目是独立的社区工具，与 OpenAI 无隶属或官方合作关系。
+只有 Codex 的用户、只有 Antigravity 的用户、只有 `agy` 的用户，以及
+两边都装并希望 Codex 调用 `agy` 的用户，都可以使用同一套代理配置。
+未安装的客户端只会显示为未找到，不会阻止其他客户端启动。
+
+> 本项目是独立的社区工具，与 OpenAI、Google 无隶属或官方合作关系。
 
 ## 功能
 
 - 自动检测 macOS 的 `Codex.app` / `ChatGPT.app`；
+- 自动检测 macOS 的 `Antigravity.app`，以及 `~/.local/bin/agy`；
+- 安装 Antigravity 桌面端不会自动安装 `agy`，两者需分开安装；
+- 可用同一套代理安装、登录并启动 `agy`，并检查登录状态；
+- 启动器拉起的客户端和 `agy` 使用新加坡时区 `Asia/Singapore`；
+- 可选接通协作：Codex → `agy`、`agy` → Codex，或两个方向同时接通，并转发代理环境变量；
+- 协作 MCP 会读取双方当前模型目录，调用时可指定 model 和 effort；
+- 同一份安装包会按本机实际安装的客户端显示功能，不需要为不同用户分别打包；
 - 自动检测 Windows 常见安装目录中的 `Codex.exe` / `ChatGPT.exe`；
 - 自动查询当前用户安装的 Windows 商店版 Codex / ChatGPT，支持随更新变化的安装路径；
 - Windows 商店版通过系统包激活接口携带 Chromium 参数启动；启动器短暂写入并恢复 `~/.codex/.env`，供 app-server 在启动时读取代理环境变量；
@@ -30,8 +42,8 @@
 
 - macOS 11 或更高版本；或
 - Windows 10 1803 或更高版本（x64）；
-- 已安装 Codex 或 ChatGPT 桌面客户端；
-- 正在运行的 SOCKS5/HTTP 代理。
+- 至少安装 Codex / ChatGPT、Antigravity 桌面端或 `agy` 中的一项；
+- 正在运行的 SOCKS5/HTTP 代理，或可直连的 HTTPS 账号密码代理。
 
 Windows 界面使用系统的 Microsoft Edge WebView2。Windows 10 1803
 及之后的版本通常已自带；如果 EXE 无法打开，请先安装 WebView2

@@ -1,8 +1,8 @@
 {
   "name": "codex-proxy-launcher",
-  "version": "0.4.0",
+  "version": "0.5.3",
   "private": true,
-  "description": "通过 Chromium 代理参数和环境变量启动 macOS/Windows Codex 桌面客户端。",
+  "description": "用同一套代理启动 Codex、Antigravity 桌面端和 agy，并可选接通 Codex 到 agy 的协作。",
   "author": "yukaige",
   "license": "MIT",
   "engines": {

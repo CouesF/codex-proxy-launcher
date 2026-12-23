@@ -40,6 +40,33 @@ pub fn detect(preferred_path: Option<&str>, home: &Path, logger: &AppLogger) -> 
     )
 }
 
+#[cfg(target_os = "macos")]
+pub fn detect_antigravity(
+    preferred_path: Option<&str>,
+    home: &Path,
+    logger: &AppLogger,
+) -> CodexAppInfo {
+    let mut candidates = Vec::new();
+    if let Some(path) = preferred_path {
+        candidates.push(PathBuf::from(path));
+    }
+    candidates.extend([
+        PathBuf::from("/Applications/Antigravity.app"),
+        home.join("Applications/Antigravity.app"),
+    ]);
+    candidates.dedup();
+    for candidate in candidates {
+        if candidate.is_dir() {
+            return inspect(&candidate, logger);
+        }
+    }
+    logger.log("WARN", "未在默认位置找到 Antigravity.app。", None);
+    missing(
+        AppPlatform::Macos,
+        "没有找到 Antigravity.app。请确认已安装，或手动选择应用。",
+    )
+}
+
 #[cfg(target_os = "windows")]
 pub fn detect(preferred_path: Option<&str>, _home: &Path, logger: &AppLogger) -> CodexAppInfo {
     let mut candidates = Vec::new();
@@ -78,6 +105,39 @@ pub fn detect(preferred_path: Option<&str>, _home: &Path, logger: &AppLogger) ->
     missing(
         AppPlatform::Windows,
         "没有找到 Codex.exe 或 ChatGPT.exe。请确认已安装，或手动选择应用。",
+    )
+}
+
+#[cfg(target_os = "windows")]
+pub fn detect_antigravity(
+    preferred_path: Option<&str>,
+    _home: &Path,
+    logger: &AppLogger,
+) -> CodexAppInfo {
+    let mut candidates = Vec::new();
+    if let Some(path) = preferred_path {
+        candidates.push(PathBuf::from(path));
+    }
+    for base in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
+        let Some(directory) = std::env::var_os(base).map(PathBuf::from) else {
+            continue;
+        };
+        candidates.extend([
+            directory.join("Programs/Antigravity/Antigravity.exe"),
+            directory.join("Programs/antigravity/Antigravity.exe"),
+            directory.join("Antigravity/Antigravity.exe"),
+        ]);
+    }
+    candidates.dedup();
+    for candidate in candidates {
+        if candidate.is_file() {
+            return inspect(&candidate, logger);
+        }
+    }
+    logger.log("WARN", "未在默认位置找到 Antigravity.exe。", None);
+    missing(
+        AppPlatform::Windows,
+        "没有找到 Antigravity.exe。请确认已安装，或手动选择应用。",
     )
 }
 
@@ -154,7 +214,7 @@ pub fn inspect(path: &Path, logger: &AppLogger) -> CodexAppInfo {
     };
     match inspect_inner(&app_path) {
         Ok(info) => {
-            logger.log("INFO", "检测到 Codex 应用。", info.app_path.as_deref());
+            logger.log("INFO", "检测到桌面应用。", info.app_path.as_deref());
             info
         }
         Err(message) => {
@@ -438,6 +498,51 @@ pub fn find_running_pids(executable_path: &str) -> Vec<u32> {
         .lines()
         .filter_map(|line| line.trim().parse::<u32>().ok())
         .collect()
+}
+
+pub fn detect_codex_cli(app: &CodexAppInfo, home: &Path) -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(app_path) = app.app_path.as_deref() {
+        let root = PathBuf::from(app_path);
+        #[cfg(target_os = "macos")]
+        candidates.push(root.join("Contents/Resources/codex-cli/bin/codex"));
+        #[cfg(target_os = "windows")]
+        {
+            candidates.push(root.join("resources/codex-cli/bin/codex.exe"));
+            if let Some(parent) = root.parent() {
+                candidates.push(parent.join("resources/codex-cli/bin/codex.exe"));
+            }
+        }
+    }
+    if let Some(executable) = app.executable_path.as_deref() {
+        if let Some(parent) = Path::new(executable).parent() {
+            #[cfg(target_os = "macos")]
+            candidates.push(parent.join("../Resources/codex-cli/bin/codex"));
+            #[cfg(target_os = "windows")]
+            candidates.push(parent.join("resources/codex-cli/bin/codex.exe"));
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        candidates.extend([
+            PathBuf::from("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
+            home.join("Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
+            PathBuf::from("/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex"),
+            home.join("Applications/Codex.app/Contents/Resources/codex-cli/bin/codex"),
+        ]);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = home;
+        for base in ["LOCALAPPDATA", "ProgramFiles"] {
+            if let Some(directory) = std::env::var_os(base) {
+                let directory = PathBuf::from(directory);
+                candidates.push(directory.join("Programs/ChatGPT/resources/codex-cli/bin/codex.exe"));
+                candidates.push(directory.join("Programs/Codex/resources/codex-cli/bin/codex.exe"));
+            }
+        }
+    }
+    candidates.into_iter().find(|path| path.is_file())
 }
 
 fn missing(platform: AppPlatform, warning: &str) -> CodexAppInfo {

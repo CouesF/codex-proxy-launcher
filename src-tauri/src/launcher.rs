@@ -19,8 +19,8 @@ use crate::logger::AppLogger;
 use crate::proxy;
 use crate::traffic;
 use crate::types::{
-    ActionResult, CodexAppInfo, CodexProxyConfig, CodexStatus, LaunchResult, ProxyLaunchStatus,
-    ProxyProtocol, TrafficVerificationResult,
+    ActionResult, CodexAppInfo, CodexProxyConfig, CodexStatus, GuiClient, LaunchResult,
+    ProxyLaunchStatus, ProxyProtocol, TrafficVerificationResult,
 };
 
 pub struct LauncherState {
@@ -46,18 +46,29 @@ pub fn launch_with_proxy(
     state: &Mutex<LauncherState>,
     logger: &AppLogger,
 ) -> LaunchResult {
-    if let Some(message) = invalid_target(info) {
+    launch_with_proxy_for(info, config, home, state, logger, GuiClient::Codex)
+}
+
+pub fn launch_with_proxy_for(
+    info: &CodexAppInfo,
+    config: &CodexProxyConfig,
+    home: &Path,
+    state: &Mutex<LauncherState>,
+    logger: &AppLogger,
+    client: GuiClient,
+) -> LaunchResult {
+    if let Some(message) = invalid_target_for(info, client) {
         set_status(state, ProxyLaunchStatus::AppNotFound, &message);
         return failure(ProxyLaunchStatus::AppNotFound, &message, None, None);
     }
     if !config.enabled {
-        return launch_directly(info, state, logger);
+        return launch_directly_for(info, state, logger, client);
     }
     #[cfg(not(target_os = "windows"))]
     let _ = home;
     let proxy_test = proxy::test(config, logger);
     if !proxy_test.success {
-        let message = format!("代理不可用，未启动 Codex：{}", proxy_test.message);
+        let message = format!("代理不可用，未启动 {}：{}", client.label(), proxy_test.message);
         set_status(state, ProxyLaunchStatus::ProxyUnreachable, &message);
         return failure(
             ProxyLaunchStatus::ProxyUnreachable,
@@ -68,7 +79,7 @@ pub fn launch_with_proxy(
     }
 
     if config.close_existing_instance && info.is_running {
-        let stopped = stop(info, logger);
+        let stopped = stop_for(info, logger, client);
         if !stopped.success {
             set_status(state, ProxyLaunchStatus::LaunchFailed, &stopped.message);
             return failure(
@@ -79,12 +90,14 @@ pub fn launch_with_proxy(
             );
         }
     } else if !config.close_existing_instance && info.is_running {
-        let message =
-            "Codex 已在运行，新的代理参数无法可靠应用到旧实例；请启用“启动前退出已有 Codex”。";
-        set_status(state, ProxyLaunchStatus::LaunchFailed, message);
+        let message = format!(
+            "{} 已在运行，新的代理参数无法可靠应用到旧实例；请启用“启动前退出已有实例”。",
+            client.label()
+        );
+        set_status(state, ProxyLaunchStatus::LaunchFailed, &message);
         return failure(
             ProxyLaunchStatus::LaunchFailed,
-            message,
+            &message,
             info.executable_path.clone(),
             None,
         );
@@ -98,7 +111,7 @@ pub fn launch_with_proxy(
             None,
         );
     }
-    let net_log_path = logger.directory().join("codex-net-log.json");
+    let net_log_path = logger.directory().join(client.net_log_name());
     let args = match launch_arguments(config, Some(&net_log_path)) {
         Ok(value) => value,
         Err(message) => {
@@ -110,7 +123,7 @@ pub fn launch_with_proxy(
             )
         }
     };
-    let environment = match proxy_environment(config) {
+    let environment = match proxy_environment(config).map(crate::core::with_singapore_timezone) {
         Ok(value) => value,
         Err(message) => {
             return failure(
@@ -166,19 +179,94 @@ pub fn launch_with_proxy(
     #[cfg(not(target_os = "windows"))]
     let result = launch_via_platform(info, &args, &environment, true, state, logger);
     if result.success {
-        let message =
-            "Codex 已使用 Chromium 代理参数和后台代理环境启动，但尚未确认网络请求确实经过代理。";
-        set_status(state, ProxyLaunchStatus::ProxyUnverified, message);
-        LaunchResult {
+        let message = format!(
+            "{} 已使用 Chromium 代理参数和后台代理环境启动，但尚未确认网络请求确实经过代理。",
+            client.label()
+        );
+        set_status(state, ProxyLaunchStatus::ProxyUnverified, &message);
+        return LaunchResult {
             status: ProxyLaunchStatus::ProxyUnverified,
-            message: message.into(),
+            message,
             proxy_args_passed: true,
             traffic_verified: false,
             ..result
-        }
-    } else {
-        result
+        };
     }
+    result
+}
+
+pub fn launch_directly_for(
+    info: &CodexAppInfo,
+    state: &Mutex<LauncherState>,
+    logger: &AppLogger,
+    client: GuiClient,
+) -> LaunchResult {
+    if let Some(message) = invalid_target_for(info, client) {
+        return failure(ProxyLaunchStatus::AppNotFound, &message, None, None);
+    }
+    let result = launch_via_platform(
+        info,
+        &[],
+        &crate::core::with_singapore_timezone(Vec::new()),
+        false,
+        state,
+        logger,
+    );
+    if result.success {
+        set_status(
+            state,
+            ProxyLaunchStatus::NotStarted,
+            &format!("{} 已普通启动；本次没有传入代理参数。", client.label()),
+        );
+    }
+    result
+}
+
+pub fn stop_for(info: &CodexAppInfo, logger: &AppLogger, client: GuiClient) -> ActionResult {
+    let Some(executable) = info.executable_path.as_deref() else {
+        return ActionResult {
+            success: false,
+            message: format!("没有可用于识别 {} 进程的可执行文件路径。", client.label()),
+        };
+    };
+    let mut result = stop(info, logger);
+    if result.message.contains("Codex") {
+        result.message = result.message.replace("Codex", client.label());
+    }
+    let _ = executable;
+    result
+}
+
+fn invalid_target_for(info: &CodexAppInfo, client: GuiClient) -> Option<String> {
+    invalid_target(info).map(|message| message.replace("Codex/ChatGPT", client.label()).replace("Codex", client.label()))
+}
+
+pub fn verify_proxy_traffic_for(
+    config: &CodexProxyConfig,
+    state: &Mutex<LauncherState>,
+    logger: &AppLogger,
+    client: GuiClient,
+) -> TrafficVerificationResult {
+    let started = state
+        .lock()
+        .ok()
+        .and_then(|value| value.last_proxy_launch_started_at);
+    let result = traffic::verify_named(
+        config,
+        started,
+        logger,
+        client.net_log_name(),
+        client.label(),
+    );
+    if result.verified {
+        set_status(state, ProxyLaunchStatus::ProxyVerified, &result.message);
+    } else if state
+        .lock()
+        .is_ok_and(|value| value.launch_status == ProxyLaunchStatus::ProxyVerified)
+    {
+        set_status(state, ProxyLaunchStatus::ProxyUnverified, &result.message);
+    }
+    result
 }
 
 pub fn launch_directly(
@@ -189,7 +277,14 @@ pub fn launch_directly(
     if let Some(message) = invalid_target(info) {
         return failure(ProxyLaunchStatus::AppNotFound, &message, None, None);
     }
-    let result = launch_via_platform(info, &[], &[], false, state, logger);
+    let result = launch_via_platform(
+        info,
+        &[],
+        &crate::core::with_singapore_timezone(Vec::new()),
+        false,
+        state,
+        logger,
+    );
     if result.success {
         set_status(
             state,
@@ -655,7 +750,7 @@ pub fn build_launch_script(
 
     let net_log_path = log_directory.join("codex-net-log.json");
     let launch_args = launch_arguments(config, Some(&net_log_path))?;
-    let environment = proxy_environment(config)?;
+    let environment = crate::core::with_singapore_timezone(proxy_environment(config)?);
     let open_args = build_open_arguments(app_path, &launch_args, &environment);
     let proxy_test_url = match config.protocol {
         ProxyProtocol::Socks5 => app_server_proxy_url(config)?,
@@ -774,7 +869,7 @@ pub fn build_launch_script(
 
     let net_log_path = log_directory.join("codex-net-log.json");
     let launch_args = launch_arguments(config, Some(&net_log_path))?;
-    let environment = proxy_environment(config)?;
+    let environment = crate::core::with_singapore_timezone(proxy_environment(config)?);
     let proxy_test_url = match config.protocol {
         ProxyProtocol::Socks5 => app_server_proxy_url(config)?,
         ProxyProtocol::Http | ProxyProtocol::HttpsAuth => proxy_url(config)?,
@@ -1070,6 +1165,7 @@ mod tests {
         assert!(script.ends_with("\nCODEX_PROXY_SCRIPT\n"));
         assert!(script.contains("'--proxy-server=socks5://127.0.0.1:7890'"));
         assert!(script.contains("'HTTP_PROXY=socks5h://127.0.0.1:7890'"));
+        assert!(script.contains("'TZ=Asia/Singapore'"));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 export type ProxyProtocol = 'socks5' | 'http' | 'httpsauth'
+export type GuiClient = 'codex' | 'antigravity'
 
 export interface CodexProxyConfig {
   enabled: boolean
@@ -29,6 +30,52 @@ export interface CodexAppInfo {
   isRunning: boolean
   pidList: number[]
   warning?: string
+}
+
+export interface AgyInfo {
+  installed: boolean
+  path?: string
+  version?: string
+  loggedIn: boolean
+  warning?: string
+}
+
+export interface AgyInstallProgress {
+  active: boolean
+  stage: string
+  detail: string
+  downloadedBytes: number
+  totalBytes?: number
+  percent?: number
+}
+
+export interface AgyLoginStart {
+  success: boolean
+  message: string
+  url?: string
+}
+
+export interface CollaborationStatus {
+  available: boolean
+  enabled: boolean
+  codexToAgy: boolean
+  agyToCodex: boolean
+  codexInstalled: boolean
+  codexCliFound: boolean
+  agyInstalled: boolean
+  agyLoggedIn: boolean
+  proxyReady: boolean
+  mcpConfigured: boolean
+  forwardMcpConfigured: boolean
+  reverseMcpConfigured: boolean
+  message: string
+}
+
+export interface WorkspaceSnapshot {
+  codex: CodexAppInfo
+  antigravity: CodexAppInfo
+  agy: AgyInfo
+  collaboration: CollaborationStatus
 }
 
 export type ProxyTestStage = 'validation' | 'tcp' | 'handshake' | 'https'
@@ -83,15 +130,34 @@ export interface TrafficVerificationResult {
 export interface CodexProxyApi {
   getConfig(): Promise<CodexProxyConfig>
   saveConfig(config: CodexProxyConfig): Promise<CodexProxyConfig>
-  detectCodex(): Promise<CodexAppInfo>
+  detectWorkspace(): Promise<WorkspaceSnapshot>
   chooseCodex(): Promise<CodexAppInfo>
+  chooseAntigravity(): Promise<CodexAppInfo>
   testProxy(config: CodexProxyConfig): Promise<ProxyTestResult>
-  copyLaunchScript(config: CodexProxyConfig): Promise<ActionResult>
-  launchCodex(config: CodexProxyConfig): Promise<LaunchResult>
-  launchCodexDirectly(): Promise<LaunchResult>
-  verifyProxyTraffic(config: CodexProxyConfig): Promise<TrafficVerificationResult>
-  stopCodex(): Promise<ActionResult>
-  getCodexStatus(): Promise<CodexStatus>
+  copyLaunchScript(config: CodexProxyConfig, client: GuiClient): Promise<ActionResult>
+  launchClient(config: CodexProxyConfig, client: GuiClient): Promise<LaunchResult>
+  launchClientDirectly(client: GuiClient): Promise<LaunchResult>
+  verifyProxyTraffic(
+    config: CodexProxyConfig,
+    client: GuiClient,
+  ): Promise<TrafficVerificationResult>
+  stopClient(client: GuiClient): Promise<ActionResult>
+  getClientStatus(client: GuiClient): Promise<CodexStatus>
+  getAgyInstallProgress(): Promise<AgyInstallProgress>
+  installAgy(config: CodexProxyConfig): Promise<ActionResult>
+  loginAgy(config: CodexProxyConfig): Promise<AgyLoginStart>
+  submitAgyLoginCode(
+    code: string,
+    config: CodexProxyConfig,
+  ): Promise<ActionResult>
+  copyAgyLoginUrl(url: string): Promise<ActionResult>
+  launchAgy(config: CodexProxyConfig): Promise<ActionResult>
+  refreshAgy(config: CodexProxyConfig): Promise<AgyInfo>
+  setCollaboration(
+    codexToAgy: boolean,
+    agyToCodex: boolean,
+    config: CodexProxyConfig,
+  ): Promise<CollaborationStatus>
   openLogs(): Promise<ActionResult>
 }
 
@@ -108,3 +174,12 @@ export const defaultConfig: Readonly<CodexProxyConfig> = Object.freeze({
   closeExistingInstance: true,
   enableDebugLog: true,
 })
+
+export const emptyAppInfo: CodexAppInfo = {
+  installed: false,
+  isElectron: false,
+  runtimeType: 'unknown',
+  proxySwitchCompatible: false,
+  isRunning: false,
+  pidList: [],
+}

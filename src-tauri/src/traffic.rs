@@ -14,7 +14,17 @@ pub fn verify(
     launch_started_at: Option<SystemTime>,
     logger: &AppLogger,
 ) -> TrafficVerificationResult {
-    let net_log_path = logger.directory().join("codex-net-log.json");
+    verify_named(config, launch_started_at, logger, "codex-net-log.json", "Codex")
+}
+
+pub fn verify_named(
+    config: &CodexProxyConfig,
+    launch_started_at: Option<SystemTime>,
+    logger: &AppLogger,
+    net_log_name: &str,
+    client_name: &str,
+) -> TrafficVerificationResult {
+    let net_log_path = logger.directory().join(net_log_name);
     let path_text = net_log_path.to_string_lossy().into_owned();
     if let Err(message) = validate_config(config) {
         return unverified(path_text, message);
@@ -48,7 +58,7 @@ pub fn verify(
     if metadata.len() == 0 {
         return unverified(
             path_text,
-            "网络日志尚为空，请先在 Codex 中发起一个新请求。".into(),
+            format!("网络日志尚为空，请先在 {client_name} 中发起一个新请求。"),
         );
     }
     match scan(&net_log_path, config) {
@@ -56,7 +66,7 @@ pub fn verify(
             let message = if verified {
                 "已在本次 Chromium net-log 中发现通过指定代理建立连接的证据。"
             } else {
-                "已读取网络日志，但尚未发现使用当前代理的连接证据。请在 Codex 中发起新请求后重试，并用代理软件连接日志交叉确认。"
+                "已读取网络日志，但尚未发现使用当前代理的连接证据。请在客户端中发起新请求后重试，并用代理软件连接日志交叉确认。"
             };
             logger.log(
                 if verified { "INFO" } else { "WARN" },

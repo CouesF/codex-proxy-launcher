@@ -77,6 +77,29 @@ pub enum AppPlatform {
     Windows,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum GuiClient {
+    Codex,
+    Antigravity,
+}
+
+impl GuiClient {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
+        }
+    }
+
+    pub fn net_log_name(self) -> &'static str {
+        match self {
+            Self::Codex => "codex-net-log.json",
+            Self::Antigravity => "antigravity-net-log.json",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CodexAppInfo {
@@ -170,4 +193,88 @@ pub struct TrafficVerificationResult {
     pub message: String,
     pub evidence: Vec<String>,
     pub net_log_path: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgyInfo {
+    pub installed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub logged_in: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgyInstallProgress {
+    pub active: bool,
+    pub stage: String,
+    pub detail: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: Option<u8>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgyLoginStart {
+    pub success: bool,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CollaborationDirection {
+    #[default]
+    Off,
+    CodexToAgy,
+    AgyToCodex,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CollaborationFlags {
+    #[serde(default)]
+    pub codex_to_agy: bool,
+    #[serde(default)]
+    pub agy_to_codex: bool,
+}
+
+impl CollaborationFlags {
+    pub fn enabled(self) -> bool {
+        self.codex_to_agy || self.agy_to_codex
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CollaborationStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub codex_to_agy: bool,
+    pub agy_to_codex: bool,
+    pub codex_installed: bool,
+    pub codex_cli_found: bool,
+    pub agy_installed: bool,
+    pub agy_logged_in: bool,
+    pub proxy_ready: bool,
+    pub mcp_configured: bool,
+    pub forward_mcp_configured: bool,
+    pub reverse_mcp_configured: bool,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSnapshot {
+    pub codex: CodexAppInfo,
+    pub antigravity: CodexAppInfo,
+    pub agy: AgyInfo,
+    pub collaboration: CollaborationStatus,
 }
