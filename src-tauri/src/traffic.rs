@@ -14,7 +14,13 @@ pub fn verify(
     launch_started_at: Option<SystemTime>,
     logger: &AppLogger,
 ) -> TrafficVerificationResult {
-    verify_named(config, launch_started_at, logger, "codex-net-log.json", "Codex")
+    verify_named(
+        config,
+        launch_started_at,
+        logger,
+        "codex-net-log.json",
+        "Codex",
+    )
 }
 
 pub fn verify_named(

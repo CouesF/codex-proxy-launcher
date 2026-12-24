@@ -1,13 +1,13 @@
 [package]
-name = "codex-proxy-launcher"
+name = "agent-proxy-launcher"
 version = "0.5.3"
-description = "macOS and Windows proxy launcher for Codex, Antigravity, and agy"
+description = "macOS and Windows proxy launcher for agent harnesses"
 authors = ["yukaige"]
 edition = "2021"
 license = "MIT"
 
 [lib]
-name = "codex_proxy_launcher_lib"
+name = "agent_proxy_launcher_lib"
 # Desktop binaries only need the Rust library. A cdylib exports the entire
 # dependency graph and can exceed the Windows GNU export ordinal limit.
 crate-type = ["rlib"]

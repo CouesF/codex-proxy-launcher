@@ -9,17 +9,20 @@ if ! command -v node >/dev/null && [ -f "$HOME/.nvm/nvm.sh" ]; then
   set -u
 fi
 npm ci
+trap 'node scripts/apply-version.mjs local' EXIT
+node scripts/apply-version.mjs release
 npm run typecheck
 npm test
 CI=true npm run dist:mac -- --ci
-version=$(node -p 'require("./package.json").version')
+version=$(node -p 'require("./versions.json").release')
 destination="release/v$version"
 mkdir -p "$destination"
-images=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
+images=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_"$version"_aarch64.dmg)
 [ "${#images[@]}" -eq 1 ]
 hdiutil verify "${images[0]}"
 for app in src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app; do
   codesign --verify --deep --strict "$app"
 done
-cp "${images[0]}" "$destination/Codex-Proxy-Launcher-v$version-macos-arm64.dmg"
-shasum -a 256 "$destination/Codex-Proxy-Launcher-v$version-macos-arm64.dmg"
+asset="$destination/Agent-Proxy-Launcher-v$version-macos-arm64.dmg"
+cp "${images[0]}" "$asset"
+shasum -a 256 "$asset"

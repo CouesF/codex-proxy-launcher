@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CollaborationStatus } from '../../shared/types'
+import LauncherPanel from './LauncherPanel.vue'
 
 const props = defineProps<{
   collaboration: CollaborationStatus
@@ -21,16 +22,12 @@ function pillLabel(): string {
 </script>
 
 <template>
-  <section class="card launch-card">
-    <div class="card-heading">
-      <div>
-        <p class="section-index">03</p>
-        <h2>协作</h2>
-      </div>
+  <LauncherPanel id="collaboration" number="03" title="协作">
+    <template #status>
       <span :class="['pill', collaboration.enabled ? 'ok' : 'neutral']">
         {{ pillLabel() }}
       </span>
-    </div>
+    </template>
     <p class="lede compact">
       {{ collaboration.message }}
     </p>
@@ -100,5 +97,5 @@ function pillLabel(): string {
     <p class="hint">
       两个方向可以同时打开。接通后请用本启动器重新启动对应客户端，并保持启动器运行。
     </p>
-  </section>
+  </LauncherPanel>
 </template>

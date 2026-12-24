@@ -5,17 +5,18 @@ if ($Gh -eq 'gh' -and -not (Get-Command gh -ErrorAction SilentlyContinue)) {
     $portableGh = Join-Path (Get-Location) 'src-tauri/target/build-tools/gh/bin/gh.exe'
     if (Test-Path -LiteralPath $portableGh) { $Gh = $portableGh }
 }
-$packageJson = [IO.File]::ReadAllText((Join-Path (Get-Location) 'package.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
-$version = $packageJson.version
+$versions = [IO.File]::ReadAllText((Join-Path (Get-Location) 'versions.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+$version = $versions.release
 $tag = "v$version"
-$repository = 'yukaige/codex-proxy-launcher'
+$repository = 'CouesF/agent-proxy-launcher'
 $releaseDir = Join-Path (Get-Location) "release/$tag"
-$assets = @((Join-Path $releaseDir "Codex-Proxy-Launcher-$tag-windows-x64.zip"))
-$macAsset = Join-Path $releaseDir "Codex-Proxy-Launcher-$tag-macos-arm64.dmg"
-if (Test-Path -LiteralPath $macAsset -PathType Leaf) { $assets += $macAsset }
-foreach ($asset in $assets) {
-    if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "Missing local build: $asset" }
-}
+$assets = @(
+    @(
+        (Join-Path $releaseDir "Agent-Proxy-Launcher-$tag-windows-x64.zip")
+        (Join-Path $releaseDir "Agent-Proxy-Launcher-$tag-macos-arm64.dmg")
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+)
+if ($assets.Count -eq 0) { throw "No release package found in $releaseDir" }
 $head = & git rev-parse HEAD
 $tagCommit = & git rev-parse "$tag^{commit}"
 if ($LASTEXITCODE -ne 0 -or $head -ne $tagCommit) { throw 'Release tag must identify the current source commit' }
@@ -29,7 +30,7 @@ $lines = foreach ($asset in $assets) {
 }
 [IO.File]::WriteAllLines($checksums, $lines, [Text.UTF8Encoding]::new($false))
 $assets += $checksums
-& $Gh release create $tag @assets --repo $repository --verify-tag --draft --title "Codex Proxy Launcher $tag" --notes-file RELEASE_NOTES.md
+& $Gh release create $tag @assets --repo $repository --verify-tag --draft --title "Agent Proxy Launcher $tag" --notes-file RELEASE_NOTES.md
 if ($LASTEXITCODE -ne 0) { throw 'Draft release upload failed' }
 $json = & $Gh release view $tag --repo $repository --json assets
 if ($LASTEXITCODE -ne 0) { throw 'Cannot verify uploaded assets' }

@@ -1,8 +1,8 @@
 {
-  "name": "codex-proxy-launcher",
+  "name": "agent-proxy-launcher",
   "version": "0.5.3",
   "private": true,
-  "description": "用同一套代理启动 Codex、Antigravity 桌面端和 agy，并可选接通 Codex 到 agy 的协作。",
+  "description": "用同一套代理启动多种 agent harness 的桌面端和 CLI，并可选接通协作。",
   "author": "yukaige",
   "license": "MIT",
   "engines": {
@@ -15,6 +15,8 @@
     "build": "tauri build --no-bundle",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && cargo check --manifest-path src-tauri/Cargo.toml",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "version:local": "node scripts/apply-version.mjs local",
+    "version:release": "node scripts/apply-version.mjs release",
     "dist:mac": "tauri build --bundles app,dmg --target aarch64-apple-darwin",
     "dist:windows": "tauri build --no-bundle",
     "tauri": "tauri"

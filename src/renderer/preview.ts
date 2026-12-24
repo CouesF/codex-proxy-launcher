@@ -54,6 +54,18 @@ const desktop = (
   pidList: running ? [12001] : [],
 })
 
+let devin: CodexAppInfo = {
+  ...desktop('Devin Desktop', false),
+  installed: false,
+  appPath: undefined,
+  executablePath: undefined,
+  version: undefined,
+  isElectron: false,
+  runtimeType: 'unknown',
+  proxySwitchCompatible: false,
+  warning: '没有找到 Devin Desktop。可下载安装，或手动选择已有应用。',
+}
+
 function workspace(): WorkspaceSnapshot {
   return {
     codex: desktop('ChatGPT', true),
@@ -67,12 +79,20 @@ function workspace(): WorkspaceSnapshot {
       pidList: [],
       warning: '没有找到 Antigravity.app。',
     },
+    devin,
     agy: {
       installed: true,
       path: '/Users/demo/.local/bin/agy',
       version: '1.6.2',
       loggedIn: true,
     } satisfies AgyInfo,
+    codexCli: {
+      installed: true,
+      path: '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
+      version: 'codex-cli 0.180.0-alpha.5',
+      loggedIn: true,
+      bundled: true,
+    },
     collaboration,
   }
 }
@@ -135,6 +155,8 @@ export async function previewInvoke<T>(
       return collaboration as T
     case 'refresh_agy':
       return workspace().agy as T
+    case 'refresh_codex_cli':
+      return workspace().codexCli as T
     case 'get_agy_install_progress':
       return {
         active: false,
@@ -147,6 +169,9 @@ export async function previewInvoke<T>(
       return workspace()[
         command === 'choose_codex' ? 'codex' : 'antigravity'
       ] as T
+    case 'choose_devin':
+      devin = desktop('Devin Desktop', false)
+      return devin as T
     default:
       return {
         success: true,

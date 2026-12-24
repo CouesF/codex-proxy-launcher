@@ -68,7 +68,11 @@ pub fn launch_with_proxy_for(
     let _ = home;
     let proxy_test = proxy::test(config, logger);
     if !proxy_test.success {
-        let message = format!("代理不可用，未启动 {}：{}", client.label(), proxy_test.message);
+        let message = format!(
+            "代理不可用，未启动 {}：{}",
+            client.label(),
+            proxy_test.message
+        );
         set_status(state, ProxyLaunchStatus::ProxyUnreachable, &message);
         return failure(
             ProxyLaunchStatus::ProxyUnreachable,
@@ -238,7 +242,11 @@ pub fn stop_for(info: &CodexAppInfo, logger: &AppLogger, client: GuiClient) -> A
 }
 
 fn invalid_target_for(info: &CodexAppInfo, client: GuiClient) -> Option<String> {
-    invalid_target(info).map(|message| message.replace("Codex/ChatGPT", client.label()).replace("Codex", client.label()))
+    invalid_target(info).map(|message| {
+        message
+            .replace("Codex/ChatGPT", client.label())
+            .replace("Codex", client.label())
+    })
 }
 
 pub fn verify_proxy_traffic_for(
@@ -726,6 +734,7 @@ pub fn build_launch_script(
     info: &CodexAppInfo,
     config: &CodexProxyConfig,
     log_directory: &Path,
+    client: GuiClient,
 ) -> Result<String, String> {
     validate_config(config)?;
     if !config.enabled {
@@ -734,21 +743,21 @@ pub fn build_launch_script(
     let app_path = info
         .app_path
         .as_deref()
-        .ok_or_else(|| "没有找到可用于生成脚本的 Codex 应用。".to_string())?;
+        .ok_or_else(|| format!("没有找到可用于生成脚本的 {} 应用。", client.label()))?;
     let executable = info
         .executable_path
         .as_deref()
-        .ok_or_else(|| "没有找到可用于生成脚本的 Codex 应用。".to_string())?;
+        .ok_or_else(|| format!("没有找到可用于生成脚本的 {} 应用。", client.label()))?;
     let app_path_buf = validate_app_path(Path::new(app_path))?;
     let executable_name = Path::new(executable)
         .file_name()
-        .ok_or_else(|| "Codex 可执行文件路径无效。".to_string())?;
+        .ok_or_else(|| "可执行文件路径无效。".to_string())?;
     let expected = app_path_buf.join("Contents/MacOS").join(executable_name);
     if expected != Path::new(executable) {
-        return Err("Codex 可执行文件路径与应用包不匹配。".into());
+        return Err("可执行文件路径与应用包不匹配。".into());
     }
 
-    let net_log_path = log_directory.join("codex-net-log.json");
+    let net_log_path = log_directory.join(client.net_log_name());
     let launch_args = launch_arguments(config, Some(&net_log_path))?;
     let environment = crate::core::with_singapore_timezone(proxy_environment(config)?);
     let open_args = build_open_arguments(app_path, &launch_args, &environment);
@@ -782,7 +791,7 @@ pub fn build_launch_script(
             [
                 "PIDS=\"$(find_codex_pids)\"",
                 "if [[ -n \"$PIDS\" ]]; then",
-                "  echo \"正在退出已有 Codex 实例…\"",
+                "  echo \"正在退出已有实例…\"",
                 "  while IFS= read -r pid; do",
                 "    /bin/kill -TERM \"$pid\"",
                 "  done <<< \"$PIDS\"",
@@ -792,7 +801,7 @@ pub fn build_launch_script(
                 "    /bin/sleep 0.2",
                 "  done",
                 "  if [[ -n \"$(find_codex_pids)\" ]]; then",
-                "    echo \"Codex 无法正常退出，已取消代理启动。\" >&2",
+                "    echo \"客户端无法正常退出，已取消代理启动。\" >&2",
                 "    exit 1",
                 "  fi",
                 "fi",
@@ -805,7 +814,7 @@ pub fn build_launch_script(
         lines.extend(
             [
                 "if [[ -n \"$(find_codex_pids)\" ]]; then",
-                "  echo \"Codex 已在运行，新的代理参数无法可靠生效，已取消启动。\" >&2",
+                "  echo \"客户端已在运行，新的代理参数无法可靠生效，已取消启动。\" >&2",
                 "  exit 1",
                 "fi",
                 "",
@@ -822,7 +831,7 @@ pub fn build_launch_script(
         lines.push(String::new());
     }
     lines.extend([
-        "echo \"正在通过代理启动 Codex…\"".into(),
+        format!("echo \"正在通过代理启动 {}…\"", client.label()),
         format_shell_command("/usr/bin/open", &open_args),
         String::new(),
         "for _attempt in {1..25}; do".into(),
@@ -830,10 +839,10 @@ pub fn build_launch_script(
         "  /bin/sleep 0.2".into(),
         "done".into(),
         "if [[ -z \"$(find_codex_pids)\" ]]; then".into(),
-        "  echo \"启动命令已执行，但没有检测到 Codex 进程。\" >&2".into(),
+        "  echo \"启动命令已执行，但没有检测到客户端进程。\" >&2".into(),
         "  exit 1".into(),
         "fi".into(),
-        "echo \"Codex 已通过代理启动。\"".into(),
+        format!("echo \"{} 已通过代理启动。\"", client.label()),
     ]);
     Ok(wrap_for_terminal(&lines))
 }
@@ -843,6 +852,7 @@ pub fn build_launch_script(
     info: &CodexAppInfo,
     config: &CodexProxyConfig,
     log_directory: &Path,
+    client: GuiClient,
 ) -> Result<String, String> {
     validate_config(config)?;
     if !config.enabled {
@@ -851,14 +861,14 @@ pub fn build_launch_script(
     let app_path = info
         .app_path
         .as_deref()
-        .ok_or_else(|| "没有找到可用于生成脚本的 Codex 应用。".to_string())?;
+        .ok_or_else(|| format!("没有找到可用于生成脚本的 {} 应用。", client.label()))?;
     let executable = info
         .executable_path
         .as_deref()
-        .ok_or_else(|| "没有找到可用于生成脚本的 Codex 应用。".to_string())?;
+        .ok_or_else(|| format!("没有找到可用于生成脚本的 {} 应用。", client.label()))?;
     let selected = validate_app_path(Path::new(app_path))?;
     if !selected.eq(Path::new(executable)) {
-        return Err("Codex 可执行文件路径与所选应用不匹配。".into());
+        return Err("可执行文件路径与所选应用不匹配。".into());
     }
     if is_windows_packaged_app(executable) {
         return Err(
@@ -867,7 +877,7 @@ pub fn build_launch_script(
         );
     }
 
-    let net_log_path = log_directory.join("codex-net-log.json");
+    let net_log_path = log_directory.join(client.net_log_name());
     let launch_args = launch_arguments(config, Some(&net_log_path))?;
     let environment = crate::core::with_singapore_timezone(proxy_environment(config)?);
     let proxy_test_url = match config.protocol {
@@ -901,7 +911,7 @@ pub fn build_launch_script(
             [
                 "  $existing = @(Get-CodexProcesses)",
                 "  if ($existing.Count -gt 0) {",
-                "    Write-Host '正在退出已有 Codex 实例…'",
+                "    Write-Host '正在退出已有实例…'",
                 "    $requested = $false",
                 "    foreach ($process in $existing) {",
                 "      if ($process.MainWindowHandle -ne 0 -and $process.CloseMainWindow()) {",
@@ -909,14 +919,14 @@ pub fn build_launch_script(
                 "      }",
                 "    }",
                 "    if (-not $requested) {",
-                "      throw 'Codex 没有可关闭的主窗口，已取消代理启动。'",
+                "      throw '客户端没有可关闭的主窗口，已取消代理启动。'",
                 "    }",
                 "    for ($attempt = 0; $attempt -lt 25; $attempt++) {",
                 "      if (@(Get-CodexProcesses).Count -eq 0) { break }",
                 "      Start-Sleep -Milliseconds 200",
                 "    }",
                 "    if (@(Get-CodexProcesses).Count -gt 0) {",
-                "      throw 'Codex 无法正常退出，已取消代理启动。'",
+                "      throw '客户端无法正常退出，已取消代理启动。'",
                 "    }",
                 "  }",
                 "",
@@ -928,7 +938,7 @@ pub fn build_launch_script(
         lines.extend(
             [
                 "  if (@(Get-CodexProcesses).Count -gt 0) {",
-                "    throw 'Codex 已在运行，新的代理参数无法可靠生效，已取消启动。'",
+                "    throw '客户端已在运行，新的代理参数无法可靠生效，已取消启动。'",
                 "  }",
                 "",
             ]
@@ -944,7 +954,7 @@ pub fn build_launch_script(
         lines.push(String::new());
     }
     lines.extend([
-        "  Write-Host '正在通过代理启动 Codex…'".into(),
+        format!("  Write-Host '正在通过代理启动 {}…'", client.label()),
         "  $startInfo = New-Object System.Diagnostics.ProcessStartInfo".into(),
         "  $startInfo.FileName = $CodexExecutable".into(),
         "  $startInfo.UseShellExecute = $false".into(),
@@ -969,9 +979,9 @@ pub fn build_launch_script(
         "    Start-Sleep -Milliseconds 200".into(),
         "  }".into(),
         "  if (@(Get-CodexProcesses).Count -eq 0) {".into(),
-        "    throw '启动命令已执行，但没有检测到 Codex 进程。'".into(),
+        "    throw '启动命令已执行，但没有检测到客户端进程。'".into(),
         "  }".into(),
-        "  Write-Host 'Codex 已通过代理启动。'".into(),
+        format!("  Write-Host '{} 已通过代理启动。'", client.label()),
         "}".into(),
     ]);
     Ok(format!("{}\r\n", lines.join("\r\n")))
@@ -1159,6 +1169,7 @@ mod tests {
             &info(),
             &CodexProxyConfig::default(),
             Path::new("/Users/test/Library/Logs/CodexProxy"),
+            GuiClient::Codex,
         )
         .unwrap();
         assert!(script.starts_with("/bin/zsh <<'CODEX_PROXY_SCRIPT'\nset -euo pipefail"));
@@ -1166,6 +1177,24 @@ mod tests {
         assert!(script.contains("'--proxy-server=socks5://127.0.0.1:7890'"));
         assert!(script.contains("'HTTP_PROXY=socks5h://127.0.0.1:7890'"));
         assert!(script.contains("'TZ=Asia/Singapore'"));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn builds_devin_script_with_its_own_log() {
+        let mut devin = info();
+        devin.app_path = Some("/Applications/Devin Desktop.app".into());
+        devin.executable_path =
+            Some("/Applications/Devin Desktop.app/Contents/MacOS/Devin Desktop".into());
+        let config = CodexProxyConfig {
+            enable_debug_log: true,
+            ..CodexProxyConfig::default()
+        };
+        let script =
+            build_launch_script(&devin, &config, Path::new("/logs"), GuiClient::Devin).unwrap();
+        assert!(script.contains("'/Applications/Devin Desktop.app'"));
+        assert!(script.contains("'--log-net-log=/logs/devin-net-log.json'"));
+        assert!(!script.contains("/logs/codex-net-log.json"));
     }
 
     #[test]
@@ -1179,6 +1208,7 @@ mod tests {
             &windows_info,
             &CodexProxyConfig::default(),
             Path::new(r"C:\Users\test\AppData\Local\CodexProxy\Logs"),
+            GuiClient::Codex,
         )
         .unwrap();
         assert!(script.starts_with("& {\r\n"));

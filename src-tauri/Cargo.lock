@@ -9,6 +9,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "agent-proxy-launcher"
+version = "0.5.3"
+dependencies = [
+ "arboard",
+ "base64 0.22.1",
+ "dunce",
+ "native-tls",
+ "regex",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "thiserror 2.0.19",
+ "tokio",
+ "tokio-native-tls",
+ "url",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -533,26 +553,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bde03770d3df201d4fb868f2c9c59e66a3e4e2bd06692a0fe701e7103c7e84d4"
 dependencies = [
  "error-code",
-]
-
-[[package]]
-name = "codex-proxy-launcher"
-version = "0.5.3"
-dependencies = [
- "arboard",
- "base64 0.22.1",
- "dunce",
- "native-tls",
- "regex",
- "rfd",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "thiserror 2.0.19",
- "tokio",
- "tokio-native-tls",
- "url",
 ]
 
 [[package]]

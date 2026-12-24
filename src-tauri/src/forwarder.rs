@@ -196,15 +196,17 @@ async fn handle(mut client: TcpStream, upstream: Arc<Upstream>) -> io::Result<()
                 if !rest.is_empty() {
                     remote.write_all(&rest).await?;
                 }
-                copy_bidirectional(&mut client, &mut remote).await.map(|_| ())
+                copy_bidirectional(&mut client, &mut remote)
+                    .await
+                    .map(|_| ())
             }
             Err(message) => reply(&mut client, 502, &message).await,
         }
     } else {
         // Plain HTTP proxying. Only absolute http:// targets are accepted;
         // anything else (for example a web page poking at 127.0.0.1) is refused.
-        let valid = Url::parse(target)
-            .is_ok_and(|url| url.scheme() == "http" && url.host_str().is_some());
+        let valid =
+            Url::parse(target).is_ok_and(|url| url.scheme() == "http" && url.host_str().is_some());
         if !valid {
             return reply(&mut client, 400, "Absolute http:// URI required").await;
         }
@@ -230,14 +232,19 @@ async fn handle(mut client: TcpStream, upstream: Arc<Upstream>) -> io::Result<()
                 if !rest.is_empty() {
                     remote.write_all(&rest).await?;
                 }
-                copy_bidirectional(&mut client, &mut remote).await.map(|_| ())
+                copy_bidirectional(&mut client, &mut remote)
+                    .await
+                    .map(|_| ())
             }
             Err(message) => reply(&mut client, 502, &message).await,
         }
     }
 }
 
-async fn open_tunnel(upstream: &Upstream, authority: &str) -> Result<(BoxedStream, Vec<u8>), String> {
+async fn open_tunnel(
+    upstream: &Upstream,
+    authority: &str,
+) -> Result<(BoxedStream, Vec<u8>), String> {
     let mut remote = connect_upstream(upstream).await?;
     let request = format!(
         "CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\nProxy-Authorization: {}\r\n\r\n",
@@ -276,8 +283,8 @@ async fn connect_upstream(upstream: &Upstream) -> Result<BoxedStream, String> {
     if !upstream.tls {
         return Ok(Box::new(tcp));
     }
-    let connector = native_tls::TlsConnector::new()
-        .map_err(|error| format!("TLS init failed: {error}"))?;
+    let connector =
+        native_tls::TlsConnector::new().map_err(|error| format!("TLS init failed: {error}"))?;
     let tls = timeout(
         UPSTREAM_TIMEOUT,
         tokio_native_tls::TlsConnector::from(connector).connect(&upstream.host, tcp),
@@ -395,11 +402,7 @@ mod tests {
     }
 
     /// Fake upstream proxy over plain TCP. Records the head it receives.
-    fn spawn_fake_upstream(
-        runtime: &Runtime,
-        mode: Mode,
-        seen: Arc<StdMutex<Vec<String>>>,
-    ) -> u16 {
+    fn spawn_fake_upstream(runtime: &Runtime, mode: Mode, seen: Arc<StdMutex<Vec<String>>>) -> u16 {
         let listener = runtime
             .block_on(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))
             .unwrap();
@@ -457,7 +460,9 @@ mod tests {
 
     fn client_exchange(runtime: &Runtime, port: u16, request: &str) -> String {
         runtime.block_on(async {
-            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
             stream.write_all(request.as_bytes()).await.unwrap();
             let (head, _) = read_head(&mut stream).await.unwrap();
             String::from_utf8_lossy(&head).into_owned()
@@ -482,7 +487,9 @@ mod tests {
         assert_eq!(hub.ensure(&upstream(upstream_port)).unwrap(), (port, false));
 
         runtime.block_on(async {
-            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
             stream
                 .write_all(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
                 .await
@@ -528,11 +535,7 @@ mod tests {
             .port();
         let hub = ForwarderHub::new();
         let (port, _) = hub.ensure(&upstream(dead_port)).unwrap();
-        let response = client_exchange(
-            &runtime,
-            port,
-            "CONNECT example.com:443 HTTP/1.1\r\n\r\n",
-        );
+        let response = client_exchange(&runtime, port, "CONNECT example.com:443 HTTP/1.1\r\n\r\n");
         assert!(response.starts_with("HTTP/1.1 502 "), "{response}");
     }
 
@@ -558,7 +561,11 @@ mod tests {
             assert!(recorded[0].contains("Connection: close"));
         }
 
-        let refused = client_exchange(&runtime, port, "GET /probe HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        let refused = client_exchange(
+            &runtime,
+            port,
+            "GET /probe HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+        );
         assert!(refused.starts_with("HTTP/1.1 400 "), "{refused}");
         assert_eq!(seen.lock().unwrap().len(), 1);
     }
@@ -630,7 +637,9 @@ mod tests {
         let result = crate::proxy::test(&effective, &logger);
         println!("{result:?}");
         assert!(
-            result.success || result.message.contains("407") || result.message.contains("auth failed"),
+            result.success
+                || result.message.contains("407")
+                || result.message.contains("auth failed"),
             "{}",
             result.message
         );

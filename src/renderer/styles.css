@@ -1,6 +1,6 @@
 :root {
-  color: #1a1d1a;
-  background: #eceee8;
+  color: #182332;
+  background: #f1f4f8;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -26,10 +26,6 @@ body {
 body {
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(circle at 12% 4%, #ccff5c47, transparent 26rem),
-    radial-gradient(circle at 94% 88%, #2e5dff1a, transparent 30rem),
-    #eceee8;
 }
 
 .titlebar {
@@ -38,8 +34,9 @@ body {
   top: 0;
   right: 0;
   left: 0;
-  height: 48px;
-  color: #737a71;
+  height: 36px;
+  color: #526174;
+  background: #f1f4f8;
   font-size: 11px;
   font-weight: 600;
   line-height: 34px;
@@ -69,10 +66,14 @@ button:disabled {
 }
 
 .shell {
-  width: min(1120px, calc(100% - 32px));
+  width: min(1040px, calc(100% - 40px));
   max-width: 100%;
   margin: 0 auto;
-  padding: 52px 0 20px;
+  padding: 24px 0;
+}
+
+.desktop-shell {
+  padding-top: 48px;
 }
 
 .hero {
@@ -108,12 +109,6 @@ h1 {
   line-height: 1.45;
 }
 
-.status-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .notice {
   margin-bottom: 14px;
   padding: 12px 15px;
@@ -130,16 +125,187 @@ h1 {
   background: #fff4f1;
 }
 
-.client-grid {
+.product-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 10px;
+}
+
+.product-grid.single-product {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.launcher-picker,
+.launcher-empty {
+  grid-column: 1 / -1;
+}
+
+.launcher-panel {
   margin-top: 10px;
 }
 
-.proxy-card,
-.launch-card {
-  margin-top: 10px;
+.launcher-panel-header,
+.launcher-panel-toggle {
+  display: flex;
+  align-items: center;
+}
+
+.launcher-panel-header {
+  padding: 4px;
+}
+
+.launcher-panel-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+button.launcher-panel-toggle {
+  width: 100%;
+  min-height: 48px;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  color: inherit;
+  background: transparent;
+  font-size: 15px;
+  text-align: left;
+}
+
+button.launcher-panel-toggle:hover {
+  background: #eef4fc;
+}
+
+.launcher-panel-toggle .section-index {
+  margin: 0;
+}
+
+.panel-chevron {
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border: solid #526174;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.launcher-panel-toggle[aria-expanded="true"] .panel-chevron {
+  transform: rotate(45deg);
+}
+
+.launcher-panel-actions {
+  flex: none;
+  padding: 0 8px;
+}
+
+.launcher-panel-content {
+  border-top: 1px solid #dfe5ec;
+  padding: 12px;
+}
+
+.launcher-picker {
+  padding: 10px;
+  border-radius: 8px;
+  background: #f9fbfd;
+}
+
+.launcher-picker .hint {
+  margin: 0 0 10px;
+}
+
+.launcher-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px;
+}
+
+.launcher-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #dfe5ec;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.launcher-option:has(input:checked) {
+  border-color: #9ab6e8;
+  background: #edf4ff;
+}
+
+.launcher-option input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #2459a9;
+}
+
+.product-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.product-card > .card-heading {
+  margin-bottom: 0;
+}
+
+.client-block {
+  padding: 12px;
+  border: 1px solid #dfe5ec;
+  border-radius: 10px;
+  background: #f9fbfd;
+}
+
+.card-heading.compact {
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.card-heading.compact h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.proxy-editor {
+  display: grid;
+  gap: 12px;
+}
+
+.proxy-result {
+  margin: 0 15px 10px;
+  color: #954732;
+  font-size: 12px;
+}
+
+.proxy-result.ok {
+  color: #275b42;
+}
+
+.disclosure > summary {
+  cursor: pointer;
+  color: #425570;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.disclosure > summary {
+  padding: 4px 0;
+}
+
+.disclosure[open] > summary {
+  margin-bottom: 8px;
+}
+
+.client-details {
+  margin-top: 8px;
+}
+
+.client-block .hint:empty {
+  display: none;
 }
 
 .lede.compact {
@@ -277,15 +443,14 @@ h1 {
 }
 
 .card {
-  border: 1px solid #1a1d1a17;
+  border: 1px solid #dce3ed;
   border-radius: 12px;
-  background: #fafbf7e6;
-  box-shadow: 0 8px 22px #232a220c;
+  background: #fff;
+  box-shadow: 0 2px 6px #142b4b08;
 }
 
 .app-card,
-.proxy-card,
-.launch-card {
+.product-card {
   padding: 14px 16px;
 }
 
@@ -297,7 +462,8 @@ h1 {
   margin-bottom: 10px;
 }
 
-.card-heading h2 {
+.card-heading h2,
+.card-heading h3 {
   margin: 0;
   font-size: 16px;
   letter-spacing: -0.02em;
@@ -415,20 +581,20 @@ button:not(:disabled):active {
 
 button.primary {
   color: #fff;
-  background: #1b2219;
+  background: #2459a9;
 }
 
 button.primary:hover {
-  background: #2a3526;
+  background: #1e4989;
 }
 
 button.secondary {
-  color: #253019;
-  background: #d9fb7d;
+  color: #18467f;
+  background: #e5efff;
 }
 
 button.secondary:hover {
-  background: #cdf266;
+  background: #d8e8ff;
 }
 
 button.ghost {
@@ -444,6 +610,7 @@ button.danger {
 }
 
 .switch {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -452,7 +619,16 @@ button.danger {
 
 .switch input {
   position: absolute;
+  width: 1px;
+  height: 1px;
   opacity: 0;
+}
+
+button:focus-visible,
+summary:focus-visible,
+.switch input:focus-visible + span {
+  outline: 2px solid #2459a9;
+  outline-offset: 3px;
 }
 
 .switch span {
@@ -491,7 +667,7 @@ button.danger {
 
 .form-grid {
   display: grid;
-  grid-template-columns: 116px 1fr 104px;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr) minmax(90px, 1fr);
   gap: 12px;
   transition: opacity 0.2s;
 }
@@ -573,8 +749,8 @@ select {
 
 input:focus,
 select:focus {
-  border-color: #7aa83e;
-  box-shadow: 0 0 0 3px #7aa83e1f;
+  border-color: #657fbb;
+  box-shadow: 0 0 0 3px #385da326;
 }
 
 .toggles {
@@ -630,13 +806,14 @@ footer {
   font-size: 10px;
 }
 
-@media (width <= 1040px) {
-  .hero {
-    flex-direction: column;
-    align-items: flex-start;
+@media (width >= 1000px) {
+  .product-grid.three-products {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
 
-  .client-grid,
+@media (width <= 780px) {
+  .product-grid,
   .check-list {
     grid-template-columns: 1fr;
   }

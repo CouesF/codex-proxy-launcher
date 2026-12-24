@@ -1,4 +1,5 @@
 mod agy;
+mod codex_cli;
 mod collaboration;
 mod commands;
 mod core;

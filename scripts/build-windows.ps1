@@ -25,33 +25,38 @@ if ($gnu) {
 
 & npm.cmd ci
 if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
-& npm.cmd run typecheck
-if ($LASTEXITCODE -ne 0) { throw 'Type checking failed' }
-& cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-if ($LASTEXITCODE -ne 0) { throw 'Rust formatting check failed' }
-
-& npm.cmd test
-if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-
-& npm.cmd run dist:windows
-if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed' }
-$packageJson = [IO.File]::ReadAllText((Join-Path $projectRoot 'package.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
-$version = $packageJson.version
+try {
+    & node scripts/apply-version.mjs release
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to apply release version' }
+    & npm.cmd run typecheck
+    if ($LASTEXITCODE -ne 0) { throw 'Type checking failed' }
+    & cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+    if ($LASTEXITCODE -ne 0) { throw 'Rust formatting check failed' }
+    & npm.cmd test
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+    & npm.cmd run dist:windows
+    if ($LASTEXITCODE -ne 0) { throw 'Windows release build failed' }
+} finally {
+    & node scripts/apply-version.mjs local
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to restore local version' }
+}
+$versions = [IO.File]::ReadAllText((Join-Path $projectRoot 'versions.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+$version = $versions.release
 $releaseDir = Join-Path $projectRoot "release/v$version"
 $packageDir = Join-Path $releaseDir 'windows-x64'
 New-Item -ItemType Directory -Force $packageDir | Out-Null
-$executable = Join-Path $projectRoot 'src-tauri/target/release/codex-proxy-launcher.exe'
+$executable = Join-Path $projectRoot 'src-tauri/target/release/agent-proxy-launcher.exe'
 $pe = [IO.File]::ReadAllBytes($executable)
 $offset = [BitConverter]::ToInt32($pe, 0x3c)
 if ([BitConverter]::ToUInt16($pe, $offset + 4) -ne 0x8664 -or
     [BitConverter]::ToUInt16($pe, $offset + 24 + 68) -ne 2) { throw 'Expected an x64 Windows GUI executable' }
 Copy-Item -LiteralPath $executable -Destination $packageDir -Force
-$files = @(Join-Path $packageDir 'codex-proxy-launcher.exe')
+$files = @(Join-Path $packageDir 'agent-proxy-launcher.exe')
 if ($gnu) {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'src-tauri/target/release/WebView2Loader.dll') -Destination $packageDir -Force
     $files += Join-Path $packageDir 'WebView2Loader.dll'
 }
-$asset = Join-Path $releaseDir "Codex-Proxy-Launcher-v$version-windows-x64.zip"
+$asset = Join-Path $releaseDir "Agent-Proxy-Launcher-v$version-windows-x64.zip"
 Compress-Archive -LiteralPath $files -DestinationPath $asset -Force
 Get-FileHash -LiteralPath $asset -Algorithm SHA256
 Write-Output "Windows release asset: $asset"

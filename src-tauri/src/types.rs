@@ -82,6 +82,7 @@ pub enum AppPlatform {
 pub enum GuiClient {
     Codex,
     Antigravity,
+    Devin,
 }
 
 impl GuiClient {
@@ -89,6 +90,7 @@ impl GuiClient {
         match self {
             Self::Codex => "Codex",
             Self::Antigravity => "Antigravity",
+            Self::Devin => "Devin",
         }
     }
 
@@ -96,6 +98,7 @@ impl GuiClient {
         match self {
             Self::Codex => "codex-net-log.json",
             Self::Antigravity => "antigravity-net-log.json",
+            Self::Devin => "devin-net-log.json",
         }
     }
 }
@@ -197,6 +200,20 @@ pub struct TrafficVerificationResult {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CodexCliInfo {
+    pub installed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub logged_in: bool,
+    pub bundled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgyInfo {
     pub installed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -274,7 +291,9 @@ pub struct CollaborationStatus {
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSnapshot {
     pub codex: CodexAppInfo,
+    pub codex_cli: CodexCliInfo,
     pub antigravity: CodexAppInfo,
+    pub devin: CodexAppInfo,
     pub agy: AgyInfo,
     pub collaboration: CollaborationStatus,
 }

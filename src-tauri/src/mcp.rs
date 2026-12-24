@@ -1,9 +1,9 @@
+use serde_json::{json, Value};
 use std::env;
 use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use serde_json::{json, Value};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 
@@ -177,10 +177,7 @@ fn resolve_codex_model_effort(
     let Some(model) = model else {
         return (None, effort.map(ToOwned::to_owned));
     };
-    let normalized = model
-        .trim()
-        .to_ascii_lowercase()
-        .replace(['_', ' '], "-");
+    let normalized = model.trim().to_ascii_lowercase().replace(['_', ' '], "-");
     let luna_light = matches!(
         normalized.as_str(),
         "luna-light" | "luna" | "gpt-6-luna-light" | "gpt-5.6-luna-light"
@@ -191,12 +188,12 @@ fn resolve_codex_model_effort(
         } else {
             "gpt-6-luna"
         };
-        return (
-            Some(slug.into()),
-            Some(effort.unwrap_or("low").to_string()),
-        );
+        return (Some(slug.into()), Some(effort.unwrap_or("low").to_string()));
     }
-    (Some(model.trim().to_string()), effort.map(ToOwned::to_owned))
+    (
+        Some(model.trim().to_string()),
+        effort.map(ToOwned::to_owned),
+    )
 }
 
 fn home_dir() -> Option<PathBuf> {

@@ -5,13 +5,11 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::core::{cli_proxy_environment, with_singapore_timezone};
 #[cfg(target_os = "macos")]
 use crate::core::shell_quote;
+use crate::core::{cli_proxy_environment, with_singapore_timezone};
 use crate::logger::AppLogger;
-use crate::types::{
-    ActionResult, AgyInfo, AgyInstallProgress, AgyLoginStart, CodexProxyConfig,
-};
+use crate::types::{ActionResult, AgyInfo, AgyInstallProgress, AgyLoginStart, CodexProxyConfig};
 
 pub struct LoginSession {
     child: Child,
@@ -43,11 +41,7 @@ pub fn detect(preferred_path: Option<&str>, home: &Path, logger: &AppLogger) -> 
 pub fn inspect(path: &Path, logger: &AppLogger) -> AgyInfo {
     let version = command_output(path, &["--version"], &[]);
     let logged_in = login_status(path, &[]);
-    logger.log(
-        "INFO",
-        "检测到 agy。",
-        Some(&path.to_string_lossy()),
-    );
+    logger.log("INFO", "检测到 agy。", Some(&path.to_string_lossy()));
     AgyInfo {
         installed: true,
         path: Some(path.to_string_lossy().into_owned()),
@@ -135,14 +129,19 @@ pub fn start_login(
     if let Some(mut previous) = session.take() {
         let _ = previous.child.kill();
     }
-    logger.log("INFO", "准备生成 agy 登录链接，不打开默认浏览器。", Some(path));
+    logger.log(
+        "INFO",
+        "准备生成 agy 登录链接，不打开默认浏览器。",
+        Some(path),
+    );
     match spawn_login_session(path, &environment) {
         Ok(login) => {
             let url = login.url.clone();
             *session = Some(login);
             AgyLoginStart {
                 success: true,
-                message: "已生成登录链接。请复制到你想用的浏览器打开，完成后把授权码贴回启动器。".into(),
+                message: "已生成登录链接。请复制到你想用的浏览器打开，完成后把授权码贴回启动器。"
+                    .into(),
                 url: Some(url),
             }
         }
@@ -314,7 +313,10 @@ fn spawn_login_session(
                 if url.is_none() {
                     url = extract_login_url(&line);
                 }
-                if url.is_some() && transcript.to_ascii_lowercase().contains("paste the authorization code")
+                if url.is_some()
+                    && transcript
+                        .to_ascii_lowercase()
+                        .contains("paste the authorization code")
                 {
                     break;
                 }
@@ -355,13 +357,18 @@ fn login_command(path: &str) -> Command {
 fn extract_login_url(text: &str) -> Option<String> {
     text.split_whitespace()
         .find(|part| part.starts_with("https://"))
-        .map(|part| part.trim_matches(|ch| ch == '\r' || ch == '"' || ch == '\'').to_string())
+        .map(|part| {
+            part.trim_matches(|ch| ch == '\r' || ch == '"' || ch == '\'')
+                .to_string()
+        })
 }
 
 pub fn install_progress(home: &Path) -> AgyInstallProgress {
     let staging = home.join(".cache/antigravity/staging/agy.tar.gz");
     let installed = home.join(".local/bin/agy").is_file();
-    let downloaded = std::fs::metadata(&staging).map(|meta| meta.len()).unwrap_or(0);
+    let downloaded = std::fs::metadata(&staging)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
     if installed && downloaded == 0 {
         return AgyInstallProgress {
             active: false,
@@ -428,7 +435,8 @@ pub fn refresh_status(info: &AgyInfo, config: Option<&CodexProxyConfig>) -> AgyI
     AgyInfo {
         installed: true,
         path: info.path.clone(),
-        version: command_output(Path::new(path), &["--version"], &environment).or(info.version.clone()),
+        version: command_output(Path::new(path), &["--version"], &environment)
+            .or(info.version.clone()),
         logged_in: login_status(Path::new(path), &environment),
         warning: None,
     }
@@ -477,7 +485,7 @@ fn open_agy_terminal(path: &str, environment: &[(String, String)]) -> Result<(),
     #[cfg(target_os = "macos")]
     {
         let script = build_terminal_launch_script(path, environment);
-        let script_path = std::env::temp_dir().join("codex-proxy-launcher-agy.command");
+        let script_path = std::env::temp_dir().join("agent-proxy-launcher-agy.command");
         std::fs::write(&script_path, script)
             .map_err(|error| format!("无法写入 agy 启动脚本：{error}"))?;
         #[cfg(unix)]
@@ -531,11 +539,7 @@ pub fn build_terminal_launch_script(path: &str, environment: &[(String, String)]
     format!("{}\n", lines.join("\n"))
 }
 
-fn command_output(
-    path: &Path,
-    args: &[&str],
-    environment: &[(String, String)],
-) -> Option<String> {
+fn command_output(path: &Path, args: &[&str], environment: &[(String, String)]) -> Option<String> {
     let output = Command::new(path)
         .args(args)
         .envs(environment.iter().cloned())
@@ -644,7 +648,14 @@ fn summarize_output(text: &str) -> String {
     if trimmed.is_empty() {
         "没有更多输出。".into()
     } else {
-        trimmed.chars().rev().take(400).collect::<String>().chars().rev().collect()
+        trimmed
+            .chars()
+            .rev()
+            .take(400)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect()
     }
 }
 
@@ -664,11 +675,7 @@ mod tests {
     #[test]
     fn missing_agy_is_not_fatal() {
         let logger = AppLogger::new(&std::env::temp_dir().join("agy-detect-test"));
-        let info = detect(
-            Some("/definitely/missing/agy"),
-            Path::new("/tmp"),
-            &logger,
-        );
+        let info = detect(Some("/definitely/missing/agy"), Path::new("/tmp"), &logger);
         if !Path::new("/definitely/missing/agy").is_file() && which_agy().is_none() {
             assert!(!info.installed);
         }

@@ -10,8 +10,10 @@ use crate::types::{
     AgyInfo, CodexAppInfo, CodexProxyConfig, CollaborationFlags, CollaborationStatus,
 };
 
-const BEGIN: &str = "# BEGIN codex-proxy-launcher agy bridge";
-const END: &str = "# END codex-proxy-launcher agy bridge";
+const BEGIN: &str = "# BEGIN agent-proxy-launcher agy bridge";
+const END: &str = "# END agent-proxy-launcher agy bridge";
+const LEGACY_BEGIN: &str = "# BEGIN codex-proxy-launcher agy bridge";
+const LEGACY_END: &str = "# END codex-proxy-launcher agy bridge";
 const CODEX_BRIDGE: &str = "codex_bridge";
 
 pub fn status(
@@ -25,7 +27,7 @@ pub fn status(
     let forward_configured = config_path(home)
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
-        .is_some_and(|text| text.contains(BEGIN));
+        .is_some_and(|text| text.contains(BEGIN) || text.contains(LEGACY_BEGIN));
     let reverse_configured = reverse_config_path(home)
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
@@ -101,11 +103,7 @@ pub fn refresh_proxy(
     apply(home, flags, codex, agy, config)
 }
 
-fn enable_forward(
-    home: &Path,
-    agy: &AgyInfo,
-    config: &CodexProxyConfig,
-) -> Result<(), String> {
+fn enable_forward(home: &Path, agy: &AgyInfo, config: &CodexProxyConfig) -> Result<(), String> {
     let agy_path = agy
         .path
         .as_deref()
@@ -140,7 +138,8 @@ fn disable_forward(home: &Path) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
     }
-    let text = fs::read_to_string(&path).map_err(|error| format!("无法读取 Codex 配置：{error}"))?;
+    let text =
+        fs::read_to_string(&path).map_err(|error| format!("无法读取 Codex 配置：{error}"))?;
     fs::write(&path, strip_block(&text)).map_err(|error| format!("无法更新 Codex 配置：{error}"))
 }
 
@@ -153,8 +152,8 @@ fn disable_reverse(home: &Path) -> Result<(), String> {
     if text.trim().is_empty() {
         return Ok(());
     }
-    let mut root: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("无法解析 agy MCP 配置：{error}"))?;
+    let mut root: Value =
+        serde_json::from_str(&text).map_err(|error| format!("无法解析 agy MCP 配置：{error}"))?;
     if let Some(servers) = root.get_mut("mcpServers").and_then(Value::as_object_mut) {
         servers.remove(CODEX_BRIDGE);
     }
@@ -211,7 +210,8 @@ fn write_reverse_config(
 ) -> Result<(), String> {
     let path = reverse_config_path(home)?;
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("无法创建 agy MCP 配置目录：{error}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("无法创建 agy MCP 配置目录：{error}"))?;
     }
     let current = fs::read_to_string(&path).unwrap_or_default();
     let mut root = if current.trim().is_empty() {
@@ -256,13 +256,15 @@ fn write_json(path: &Path, value: &Value) -> Result<(), String> {
 }
 
 fn strip_block(text: &str) -> String {
-    let Some(start) = text.find(BEGIN) else {
-        return text.to_string();
-    };
-    let Some(end) = text[start..].find(END) else {
-        return text.to_string();
-    };
-    let end = start + end + END.len();
+    strip_marked_block(text, BEGIN, END).unwrap_or_else(|| {
+        strip_marked_block(text, LEGACY_BEGIN, LEGACY_END).unwrap_or_else(|| text.to_string())
+    })
+}
+
+fn strip_marked_block(text: &str, begin: &str, end_marker: &str) -> Option<String> {
+    let start = text.find(begin)?;
+    let end = text[start..].find(end_marker)?;
+    let end = start + end + end_marker.len();
     let mut next = String::new();
     next.push_str(text[..start].trim_end());
     if !next.is_empty() {
@@ -272,7 +274,7 @@ fn strip_block(text: &str) -> String {
     if !next.ends_with('\n') && !next.is_empty() {
         next.push('\n');
     }
-    next
+    Some(next)
 }
 
 fn config_path(home: &Path) -> Result<PathBuf, String> {
@@ -299,14 +301,16 @@ mod tests {
         ));
         assert_eq!(stripped, original);
         assert!(!stripped.contains("agy_bridge"));
+        let legacy = strip_block(&format!(
+            "{original}{LEGACY_BEGIN}\n[mcp_servers.agy_bridge]\ncommand = \"x\"\n{LEGACY_END}\n"
+        ));
+        assert_eq!(legacy, original);
     }
 
     #[test]
     fn writes_and_removes_reverse_bridge_without_dropping_other_servers() {
-        let home = std::env::temp_dir().join(format!(
-            "codex-proxy-reverse-mcp-{}",
-            std::process::id()
-        ));
+        let home =
+            std::env::temp_dir().join(format!("codex-proxy-reverse-mcp-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(home.join(".gemini/config")).unwrap();
         fs::write(
@@ -316,7 +320,7 @@ mod tests {
         .unwrap();
         write_reverse_config(
             &home,
-            Path::new("/Applications/代理启动器.app/Contents/MacOS/codex-proxy-launcher"),
+            Path::new("/Applications/代理启动器.app/Contents/MacOS/agent-proxy-launcher"),
             Path::new("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex"),
             &[("HTTPS_PROXY".into(), "http://127.0.0.1:62987".into())],
         )

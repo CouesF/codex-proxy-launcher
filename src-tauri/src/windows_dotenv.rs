@@ -21,7 +21,11 @@ impl DotenvOverlay {
         fs::create_dir_all(&directory)
             .map_err(|error| format!("无法访问 Codex 配置目录：{error}"))?;
         let path = directory.join(".env");
-        let backup_path = directory.join(".env.codex-proxy-launcher-backup.json");
+        let backup_path = directory.join(".env.agent-proxy-launcher-backup.json");
+        let legacy_backup = directory.join(".env.codex-proxy-launcher-backup.json");
+        if !backup_path.exists() && legacy_backup.exists() {
+            recover(&path, &legacy_backup)?;
+        }
         recover(&path, &backup_path)?;
 
         let original = match fs::read(&path) {
@@ -75,9 +79,15 @@ impl DotenvOverlay {
 
 pub fn recover_interrupted_launch(home: &Path) -> Result<(), String> {
     let directory = home.join(".codex");
+    let backup = directory.join(".env.agent-proxy-launcher-backup.json");
+    let legacy = directory.join(".env.codex-proxy-launcher-backup.json");
     recover(
         &directory.join(".env"),
-        &directory.join(".env.codex-proxy-launcher-backup.json"),
+        if backup.exists() || !legacy.exists() {
+            &backup
+        } else {
+            &legacy
+        },
     )
 }
 

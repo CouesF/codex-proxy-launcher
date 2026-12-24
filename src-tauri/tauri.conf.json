@@ -39,8 +39,8 @@
       "dmg"
     ],
     "category": "Utility",
-    "shortDescription": "为 Codex、Antigravity 和 agy 配置代理并启动",
-    "longDescription": "用同一套本机代理启动 Codex、Antigravity 桌面端和 agy，并可选接通 Codex 到 agy 的单向协作。",
+    "shortDescription": "为多种 agent harness 配置代理并启动",
+    "longDescription": "用同一套本机代理启动 Codex、Antigravity 等 agent 的桌面端和 CLI，并可选接通协作。后续可继续接入其他 harness。",
     "macOS": {
       "minimumSystemVersion": "11.0",
       "signingIdentity": "-"

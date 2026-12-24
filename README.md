@@ -1,271 +1,82 @@
-# 代理启动器
+# Agent Proxy Launcher（代理启动器）
 
-一个面向 macOS 和 Windows 的本机代理启动工具，可分别服务 Codex、
-Antigravity 桌面端和 `agy` CLI。桌面外壳使用 Tauri 2，网络检测与启动
-逻辑由 Rust 实现。
+在 macOS 和 Windows 上，为 Codex、Antigravity 的桌面端和 CLI，以及 Devin Desktop 使用同一套代理。只显示你选中的客户端，不需要修改系统代理。可选开启 Codex ↔ agy 协作。
 
-它会为 Chromium 网络层传入代理参数，并为后台进程和 `agy` 设置代理
-环境变量。界面会分别显示“代理是否可达”“启动参数是否传入”和
-“实际流量是否有证据”，避免把应用成功启动误认为代理已经生效。
+[下载公开版](https://github.com/CouesF/agent-proxy-launcher/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/CouesF/agent-proxy-launcher/issues)
 
-只有 Codex 的用户、只有 Antigravity 的用户、只有 `agy` 的用户，以及
-两边都装并希望 Codex 调用 `agy` 的用户，都可以使用同一套代理配置。
-未安装的客户端只会显示为未找到，不会阻止其他客户端启动。
+本项目源自于凯歌的 [Codex Proxy Launcher](https://github.com/yukaige/codex-proxy-launcher)，保留原作者版权声明和 [MIT 许可证](LICENSE)。这是独立社区工具，与 OpenAI、Google 无官方关联。
 
-> 本项目是独立的社区工具，与 OpenAI、Google 无隶属或官方合作关系。
+## 下载与安装
 
-## 功能
+**当前公开版 [v0.5.0](https://github.com/CouesF/agent-proxy-launcher/releases/tag/v0.5.0)** 提供 Apple 芯片 Mac 安装包：[下载 DMG](https://github.com/CouesF/agent-proxy-launcher/releases/download/v0.5.0/Agent-Proxy-Launcher-v0.5.0-macos-arm64.dmg) · [SHA-256 校验值](https://github.com/CouesF/agent-proxy-launcher/releases/download/v0.5.0/SHA256SUMS.txt)。本次未提供 Windows ZIP；Windows x64 可从源码构建。
 
-- 自动检测 macOS 的 `Codex.app` / `ChatGPT.app`；
-- 自动检测 macOS 的 `Antigravity.app`，以及 `~/.local/bin/agy`；
-- 安装 Antigravity 桌面端不会自动安装 `agy`，两者需分开安装；
-- 可用同一套代理安装、登录并启动 `agy`，并检查登录状态；
-- 启动器拉起的客户端和 `agy` 使用新加坡时区 `Asia/Singapore`；
-- 可选接通协作：Codex → `agy`、`agy` → Codex，或两个方向同时接通，并转发代理环境变量；
-- 协作 MCP 会读取双方当前模型目录，调用时可指定 model 和 effort；
-- 同一份安装包会按本机实际安装的客户端显示功能，不需要为不同用户分别打包；
-- 自动检测 Windows 常见安装目录中的 `Codex.exe` / `ChatGPT.exe`；
-- 自动查询当前用户安装的 Windows 商店版 Codex / ChatGPT，支持随更新变化的安装路径；
-- Windows 商店版通过系统包激活接口携带 Chromium 参数启动；启动器短暂写入并恢复 `~/.codex/.env`，供 app-server 在启动时读取代理环境变量；
-- 优先使用商店安装清单声明的桌面入口（Codex 的入口也可能名为 `ChatGPT.exe`），并兼容 WindowsApps 目录映射下的进程识别；
-- 支持手动选择其他位置的 `.app` 或 `.exe`；
-- 支持 SOCKS5 和 HTTP CONNECT 代理，以及带账号密码的 HTTPS 代理（TLS + Basic 认证）；
-- 启动前检查 TCP 端口、代理握手和 HTTPS 请求；
-- 同时配置 Chromium 参数和 app-server 代理环境变量；
-- 保存用户直连白名单，支持网址、域名、IP 与 CIDR；
-- 复制与当前配置对应的 zsh（macOS）或 PowerShell（Windows）脚本；
-- 启动前请求已有 Codex 实例正常退出，不强制终止进程；
-- 生成 Chromium net-log，并查找代理路由证据；
-- 本地保存配置，并对启动器日志中的 Token、Cookie 和认证信息脱敏。
+当前源码使用以下名称：
 
-## 系统要求
+- **仓库与程序名**：`agent-proxy-launcher`，Windows 可执行文件为 `agent-proxy-launcher.exe`。
+- **桌面应用显示名**：代理启动器；macOS 应用为 `代理启动器.app`。
+- **发布包名**：`Agent-Proxy-Launcher-v<版本>-macos-arm64.dmg`、`Agent-Proxy-Launcher-v<版本>-windows-x64.zip`；实际资产以对应发行页为准。
 
-- macOS 11 或更高版本；或
-- Windows 10 1803 或更高版本（x64）；
-- 至少安装 Codex / ChatGPT、Antigravity 桌面端或 `agy` 中的一项；
-- 正在运行的 SOCKS5/HTTP 代理，或可直连的 HTTPS 账号密码代理。
+macOS 11 或更高版本（Apple 芯片）：打开 DMG，将里面的应用拖入「应用程序」。Windows 10 1803 或更高版本（x64）：解压 ZIP 并运行 EXE；若包含 `WebView2Loader.dll`，与 EXE 放在同一目录。Windows 版是便携程序，不提供 MSI/NSIS 安装包，并需要 Microsoft Edge WebView2 Runtime。当前不支持 Linux。
 
-Windows 界面使用系统的 Microsoft Edge WebView2。Windows 10 1803
-及之后的版本通常已自带；如果 EXE 无法打开，请先安装 WebView2
-Evergreen Runtime。
+只有本地构建或发行页上实际列出的包可用。正式发布脚本会为上传的包附上 `SHA256SUMS.txt`；早期发行的校验值见对应发行说明。当前构建不使用商业代码签名，macOS 构建采用临时签名，未公证。
 
-Linux 暂不在本项目支持范围内，因为目前没有可供启动的 Codex Linux
-桌面客户端。
+## 快速开始
 
-## 下载
+1. 点击「01 代理配置」标题行展开，启用代理并输入地址。支持 SOCKS5、HTTP CONNECT 或带账号密码的 HTTPS。点击「测试代理」检查端口、握手和 HTTPS 请求。
+2. 在「02 启动客户端 → 选择客户端」勾选你使用的程序。Codex 桌面端、Codex CLI、Antigravity 桌面端、agy CLI、Devin 桌面端可单独选择；选项会保存在本机。取消勾选只隐藏卡片，不会停止、卸载或更改客户端设置。
+3. 已安装桌面端可直接点「代理启动」；未找到时点「选择应用」，选择现有的 `.app` 或 `.exe`。启动器能检测 Windows 商店版 Codex / ChatGPT，但不安装桌面客户端。
+4. CLI 可通过代理下载安装。Codex CLI 支持桌面端随附版本或独立安装，登录入口为「打开登录」。Antigravity 桌面端不包含 agy；在 agy 卡片点击「生成登录链接」，复制到你选择的浏览器完成授权，然后把授权码或回调链接贴回启动器。用代理打开的 CLI 终端会继承代理变量，普通终端不会自动继承。
+5. 如需确认桌面端的业务流量，先发起一次请求，再点击「验证流量」。该功能依赖「代理配置 → 高级设置与诊断」中的 Chromium net-log 选项。
 
-从 [GitHub Releases](https://github.com/yukaige/codex-proxy-launcher/releases)
-下载对应文件：
+「应用详情与工具」提供应用路径、版本和复制脚本功能。macOS 生成 zsh 脚本，Windows 生成 PowerShell 脚本；不会持久修改当前终端。Windows 商店版请使用「代理启动」，不支持复制其启动脚本。
 
-- Windows x64：`Codex-Proxy-Launcher-<版本>-windows-x64.zip`
-- macOS Apple Silicon：`.dmg`
+**Devin Desktop** 也可识别仍使用 Windsurf 名称的安装。未安装时，在 Devin 卡片点击「官方下载」可前往 [Devin 下载页](https://devin.ai/download)，安装后重新检测或手动选择应用。启动器传入 Electron 代理参数和后台代理环境；语言服务器或扩展是否走代理，以实际流量和 Devin 自身代理设置为准。当前不管理 Devin CLI，也未把 Devin 接入协作桥。
 
-Windows 版不提供 MSI 或安装器。解压 ZIP 后运行其中的 EXE；请将随附的
-`WebView2Loader.dll` 保留在同一目录。删除解压目录即可移除程序。当前发布物没有商业代码签名，Windows
-SmartScreen 或 macOS Gatekeeper 可能显示未知发布者提示；请只从本仓库
-下载，或审核源码后自行构建。
+## 双向协作
 
-## 使用方法
+使用同一个启动器也可以完全不启用协作。需要协作时，安装并登录 agy，准备好相应的 Codex 客户端，点击「03 协作」标题行展开，独立开启所需方向：
 
-1. 启动 Clash、Surge、V2Ray 或其他代理软件。
-2. 打开代理启动器并确认检测到正确的 Codex/ChatGPT 应用。
-3. 选择 SOCKS5、HTTP 或 HTTPS（账号密码），填写代理主机和端口（HTTPS 另填账号和密码）。
-4. 点击“测试代理”。
-5. 保持“启动前退出已有 Codex”开启，点击“代理启动 Codex”。
-6. 在 Codex 中发起一个新请求。
-7. 返回启动器点击“验证实际流量”，并结合代理软件的连接日志确认。
+- **Codex → agy**：Codex 通过 `agy_bridge` 调用本机 agy。配置写入 Codex 的 `config.toml`。
+- **agy → Codex**：agy 通过 `codex_bridge` 调用本机 Codex CLI。配置写入 `~/.gemini/config/mcp_config.json`。
 
-“复制启动脚本”会根据当前系统生成可直接粘贴运行的脚本：macOS 使用
-隔离的 zsh 子进程，Windows 使用 PowerShell 代码块。脚本不会修改当前
-终端的持久配置。Windows 商店版须使用启动器按钮；复制脚本不支持其
-临时 `.env` 备份与恢复流程。
+两个方向可以同时启用；单次委派不允许再调用对侧桥接，避免递归。MCP 的 `*_status` 提供当前模型目录，委派可指定 `model` 和 `effort`。修改协作设置或升级启动器后，请通过新启动器重新启动相关客户端，让它们读取更新后的桥接路径和代理环境。启动器拉起的客户端及协作进程使用 `Asia/Singapore` 时区。
 
-## 三种验证状态
+## 代理行为与排查
 
-| 状态 | 表示什么 | 不表示什么 |
-| --- | --- | --- |
-| 代理可达 | 端口连接、代理握手和 HTTPS 请求成功 | Codex 已使用该代理 |
-| 参数已传入 | Codex 由启动器带代理参数启动 | 已观察到真实业务流量 |
-| 实际流量已验证 | 本次 Chromium net-log 中发现当前代理地址及路由事件 | 代理服务自身绝对可信 |
+- **测试通过不代表流量已走代理。** 「测试代理」检查代理可达；「代理启动」表示参数已传入；「验证流量」才会检查本次 Chromium net-log 中是否有代理路由证据。可与代理软件的连接日志交叉确认。
+- **HTTPS 账号密码模式需要启动器保持运行。** 客户端访问 `127.0.0.1` 上的临时 HTTP 转发端口，由启动器通过 TLS 连接上游并处理认证。上游失败不会回退直连；账号密码不放进启动命令、子进程环境或复制脚本。关闭启动器会断开依赖旧端口的客户端，需用新启动器重新启动这些客户端。
+- **Windows 上的 SOCKS5**：Chromium 使用 SOCKS5，后台进程和 CLI 使用同端口的 HTTP CONNECT，因此需要代理软件的混合端口。带账号密码的代理请使用 HTTPS 模式。
+- **已有桌面端实例**：新参数不会可靠套用到现有实例。退出后重新启动，或在高级设置中启用「启动前退出已有实例」。
+- **直连白名单**：回环和内网 IP 段默认绕过。域名不会因为解析到内网 IP 自动匹配 Chromium 的 CIDR 规则，需单独添加域名。输入完整 URL 只保存主机名和显式端口。
+- **Windows 商店版 Codex**：启动器临时写入并恢复 `~/.codex/.env`。app-server 自行重启后可能不再继承代理，需从启动器重新启动并验证。应用包、系统代理和系统证书不会被修改。
 
-实际网络路径应以本次 net-log 和 Clash 等代理软件的连接日志为准。
-
-## 工作原理
-
-```text
-Codex 代理启动器
-  ├─ Chromium 参数
-  │    --proxy-server
-  │    --proxy-bypass-list
-  │    --disable-quic
-  │    --log-net-log（可选）
-  │
-  ├─ app-server 环境变量
-  │    HTTP_PROXY / HTTPS_PROXY / ALL_PROXY
-  │    http_proxy / https_proxy / all_proxy
-  │    NO_PROXY / no_proxy
-  │
-  └─ 平台启动
-       macOS: LaunchServices /usr/bin/open
-       Windows 普通版: 独立创建 Codex.exe 进程
-       Windows 商店版: 包激活接口 + 短暂的 ~/.codex/.env
-```
-
-HTTPS（账号密码）模式下，启动器在 `127.0.0.1` 开一个临时端口作为本机转发器：
-Codex 的 Chromium 参数和 app-server 环境变量都指向该本地 HTTP 端口，转发器
-自己通过 TLS 连接上游代理并在 `CONNECT` 中附带 `Proxy-Authorization: Basic`。
-转发器直连上游，不经过 Clash 等其他代理（`*.sslip.io` 主机名直接取其中的 IP，
-不依赖 DNS；若解析到 Clash fake-ip 段 `198.18.0.0/15` 会拒绝）；上游失败时返回
-502，绝不回退直连；上游 407 也会转成 502，避免 Chromium 弹出认证框。账号密码
-只保存在启动器进程和 `0600` 的本机配置里，不会出现在命令行、环境变量、复制的
-脚本或日志中。启动器退出后转发器随之关闭，Codex 将无法联网，需要重新通过启动器
-启动。注意：同一台机器上的其他本地进程也能使用该临时端口。若开启了 Clash 的
-TUN/全局模式，请给上游代理 IP 添加 `DIRECT` 规则。
-
-SOCKS5 模式下，Chromium 使用 `socks5://`。macOS/Linux 的 app-server
-环境变量使用 `socks5h://`，让域名解析也通过 SOCKS 代理完成；Windows
-使用本地混合代理端口支持的 `http://`，避免 PowerShell/.NET 不支持
-`socks5h://` 导致 uv、VS Code 等工具下载失败。
-
-启动器会强制保留本机回环、IPv4 私网与链路本地、IPv6 ULA 与链路本地
-网段作为 Chromium 绕过规则，避免内置浏览器把本地或局域网服务错误地
-发送到代理。旧配置中的 `<-loopback>` 会在读取或保存时自动移除；用户
-添加的其他绕过地址（例如企业内部域名后缀）会保留。
-
-Chromium 的 CIDR 绕过只匹配 URL 中直接写出的 IP 地址。对于
-`nas.example.lan` 这类解析到私网 IP 的完整域名，需要把对应域名或
-`*.example.lan` 后缀另行加入绕过地址。
-
-界面的“直连白名单”会随其他配置持久化。输入完整网址时，启动器只保存
-主机名和显式端口（例如 `https://example.com:8443/path` 会保存为
-`example.com:8443`），因为 Chromium 的手动代理绕过规则不按 URL 路径匹配。
+配置保存在当前用户的应用数据目录。升级保留原应用标识 `com.codexproxy.launcher` 和原配置文件名，无需重新输入代理。macOS 日志目录为 `~/Library/Logs/CodexProxy/`，Windows 可从「高级设置与诊断 → 打开日志目录」访问。`launcher.log` 会脱敏；`codex-net-log.json`、`antigravity-net-log.json` 和 `devin-net-log.json` 由相应客户端生成，分享前请检查其中的访问域名和连接信息。
 
 ## 从源码运行
 
-需要 Node.js 20 或更高版本、Rust 1.77.2 或更高版本，以及对应平台的
-Tauri 2 开发依赖。
+需要 Node.js 20.19+ 或 22.12+、当前稳定版 Rust，以及对应平台的 [Tauri 2 开发依赖](https://v2.tauri.app/start/prerequisites/)。
 
 ```bash
 npm ci
-npm run dev
-```
-
-检查和测试：
-
-```bash
+npm run dev            # Tauri 桌面应用
+npm run dev:renderer   # 浏览器模拟预览，不启动真实客户端
 npm run typecheck
 npm test
-npm run build
 ```
 
-## 构建发布物
-
-macOS Apple Silicon DMG：
+本机 Apple 芯片 Mac 只构建可安装的 `.app`（不发 Release）：
 
 ```bash
-npm run dist:mac
+npm run version:local
+npm run tauri -- build --target aarch64-apple-darwin --bundles app
 ```
 
-Windows 便携 EXE（不生成 MSI/NSIS）：
+产物位于 `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/代理启动器.app`。将应用复制到 `/Applications` 即可安装。更新前若还有程序依赖旧启动器的 HTTPS 转发，先结束该会话，或保留旧进程直至切换完成。
 
-```powershell
-npm run dist:windows
-```
+## 构建和发布
 
-Windows 结果位于：
+[`versions.json`](versions.json) 的 `local` 用于本地迭代，`release` 用于公开打包。当前本地版本为 `0.5.3`，公开版为 `0.5.0`。构建脚本会暂时切换到公开版本，完成后恢复本地版本。
 
-```text
-src-tauri\target\release\codex-proxy-launcher.exe
-```
-
-本机使用 Rust GNU 工具链构建时，需要将 MSYS2 的 `mingw64\bin` 加入
-构建终端的 PATH，提供 GCC、dlltool 和 windres。请使用与
-`x86_64-pc-windows-gnu` 匹配的 MinGW64 工具链。
-GNU 构建还需要将输出目录内的 `WebView2Loader.dll` 与 EXE 放在同一目录，
-移动程序时请一起复制。
-
-发布构建在自有机器完成，不使用 GitHub Actions：Windows 使用本机，macOS
-使用 Apple Silicon Mac。Windows 本机完整检查和打包命令：
-
-```powershell
-./scripts/build-windows.ps1
-```
-
-该脚本会检查源码、运行测试、编译 EXE，并把所需 DLL 一起打包到
-`release/v<版本>/`。在 Mac 的同一版本源码目录执行：
-
-```bash
-bash scripts/build-macos.sh
-```
-
-将生成的 DMG 复制回 Windows 的 `release/v<版本>/`，提交源码、推送同名
-版本标签后，使用已登录的 GitHub CLI 从本机上传并发布：
-
-```powershell
-./scripts/publish-release.ps1
-```
-
-发布脚本先上传到草稿并核对文件大小，再公开 Release，同时提供 SHA-256
-校验文件。GitHub 只托管源码和发布下载，不执行发布构建。
-
-## 配置与日志
-
-- 配置写入当前用户的 Tauri 应用数据目录；
-- macOS 日志：`~/Library/Logs/CodexProxy/`；
-- Windows 日志：当前用户的本地应用日志目录；
-- `launcher.log` 是经过脱敏的启动器日志；
-- `codex-net-log.json` 是 Codex/Chromium 生成的网络调试日志。
-
-net-log 可能包含访问域名和连接信息，不受启动器的日志脱敏逻辑覆盖。
-提交 Issue 前请人工检查，不要直接上传完整文件。
-
-## 安全与隐私边界
-
-本工具：
-
-- 不修改、不替换、不重签名 Codex/ChatGPT；
-- 不注入动态库；
-- 不安装系统证书或修改系统代理；
-- Windows 商店版启动时短暂修改并恢复 Codex 的 `.env`；
-- 不读取 Codex 登录凭据、Cookie 或对话内容；
-- 不强制结束已有 Codex 进程；
-- 在 Rust 后端重新校验来自界面的命令输入；
-- 对自身日志中的 Authorization、Token、Cookie、API Key 和代理认证
-  信息进行脱敏。
-
-## 已知限制
-
-- Windows 当前只发布 x64 便携 ZIP；
-- 当前不支持 Linux；
-- 带认证的代理只支持上述 HTTPS（账号密码）模式；SOCKS5/HTTP 模式仍不支持认证；
-- 必须退出已有 Codex 实例后重新启动，代理参数才能可靠生效；
-- “验证实际流量”依赖启用 Chromium net-log；
-- Codex/ChatGPT 后续版本可能调整安装位置、运行时或启动参数。
-- Windows 商店版 app-server 若在启动后自行重启，可能不再继承本次临时代理设置；请重新通过启动器启动并验证流量。
-- 在 Windows 商店版启动期间新开的 Codex CLI 也可能读到临时 `.env` 代理值；启动器检测到 app-server 后会恢复原文件。
-
-## 常见问题
-
-### Windows EXE 为什么没有安装界面？
-
-这是有意的。Windows 版是解压即用的便携程序，不生成 MSI/NSIS，也不会写入
-系统安装目录。配置和日志仍会保存在当前用户的应用数据目录。
-
-### 为什么找不到 Codex？
-
-点击“手动选择应用”。macOS 选择实际安装的 `Codex.app` 或
-`ChatGPT.app`；Windows 选择 `Codex.exe` 或 `ChatGPT.exe`。
-
-### 为什么代理测试成功，但 Codex 没有走代理？
-
-请确认旧实例已经退出，并开启“启动前退出已有 Codex”。已经运行的实例
-不会可靠接收新的代理参数。
-
-### 为什么点击“代理启动”后仍显示未验证？
-
-“已传入参数”和“观察到网络流量”是两件事。请在新启动的 Codex 中发起
-一个请求，再返回启动器点击“验证实际流量”，同时检查代理软件连接日志。
-
-## 许可证
-
-本项目采用 [MIT License](LICENSE)。
+- **macOS Apple 芯片**：运行 `bash scripts/build-macos.sh`，构建并校验 DMG，放入 `release/v<版本>/`。
+- **Windows x64**：运行 `./scripts/build-windows.ps1`，输出 Windows 便携 ZIP 到相同目录结构。使用 GNU 工具链时需要匹配的 MSYS2 MinGW64 工具链；必要时用 `-MingwBin` 指定路径。
+- **发布**：从同一源码提交构建，准备并推送对应 `v<版本>` 标签。使用 GitHub CLI 从 [`RELEASE_NOTES.md`](RELEASE_NOTES.md) 创建草稿，上传已验证的包和 `SHA256SUMS.txt`，核对后发布。也可运行 `./scripts/publish-release.ps1`，它接受至少一个平台的包。GitHub 托管源码和下载，不执行发布构建。

@@ -13,9 +13,7 @@ pub const DEFAULT_BYPASS_LIST: &str = concat!(
 
 pub const SINGAPORE_TZ: &str = "Asia/Singapore";
 
-pub fn with_singapore_timezone(
-    mut environment: Vec<(String, String)>,
-) -> Vec<(String, String)> {
+pub fn with_singapore_timezone(mut environment: Vec<(String, String)>) -> Vec<(String, String)> {
     environment.retain(|(name, _)| name != "TZ");
     environment.push(("TZ".into(), SINGAPORE_TZ.into()));
     environment
@@ -174,7 +172,11 @@ fn validate_credentials(username: &str, password: &str) -> Result<(), String> {
     if username.contains(':') {
         return Err("代理账号不能包含冒号。".into());
     }
-    if username.chars().chain(password.chars()).any(char::is_control) {
+    if username
+        .chars()
+        .chain(password.chars())
+        .any(char::is_control)
+    {
         return Err("代理账号或密码包含无效字符。".into());
     }
     Ok(())

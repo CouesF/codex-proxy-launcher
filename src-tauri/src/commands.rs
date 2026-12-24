@@ -8,6 +8,7 @@ use arboard::Clipboard;
 use tauri::{Manager, State};
 
 use crate::agy;
+use crate::codex_cli;
 use crate::collaboration;
 use crate::detector;
 use crate::forwarder::{self, ForwarderHub};
@@ -16,10 +17,9 @@ use crate::logger::AppLogger;
 use crate::proxy;
 use crate::store::SettingsStore;
 use crate::types::{
-    ActionResult, AgyInfo, AgyInstallProgress, AgyLoginStart, CodexAppInfo, CodexProxyConfig,
-    CodexStatus, CollaborationFlags, CollaborationStatus,
-    GuiClient, LaunchResult, ProxyTestResult, ProxyTestStage, TrafficVerificationResult,
-    WorkspaceSnapshot,
+    ActionResult, AgyInfo, AgyInstallProgress, AgyLoginStart, CodexAppInfo, CodexCliInfo,
+    CodexProxyConfig, CodexStatus, CollaborationFlags, CollaborationStatus, GuiClient,
+    LaunchResult, ProxyTestResult, ProxyTestStage, TrafficVerificationResult, WorkspaceSnapshot,
 };
 
 #[derive(Clone)]
@@ -29,6 +29,7 @@ pub struct AppState {
     home: PathBuf,
     codex_launcher: Arc<Mutex<LauncherState>>,
     antigravity_launcher: Arc<Mutex<LauncherState>>,
+    devin_launcher: Arc<Mutex<LauncherState>>,
     forwarders: Arc<ForwarderHub>,
     agy_login: Arc<Mutex<Option<agy::LoginSession>>>,
 }
@@ -63,6 +64,7 @@ fn snapshot(state: &AppState) -> WorkspaceSnapshot {
     let codex = detect_codex_app(state);
     let antigravity = detect_antigravity_app(state);
     let agy = detect_agy_cli(state);
+    let codex_cli = detect_codex_cli(state, &codex);
     let collaboration = collaboration::status(
         &state.home,
         state.store.collaboration_flags(),
@@ -72,16 +74,23 @@ fn snapshot(state: &AppState) -> WorkspaceSnapshot {
     );
     WorkspaceSnapshot {
         codex,
+        codex_cli,
         antigravity,
+        devin: detect_gui(state, GuiClient::Devin),
         agy,
         collaboration,
     }
+}
+
+fn detect_codex_cli(state: &AppState, codex: &CodexAppInfo) -> CodexCliInfo {
+    codex_cli::inspect(codex, &state.home, &state.logger)
 }
 
 fn launcher_for(state: &AppState, client: GuiClient) -> &Arc<Mutex<LauncherState>> {
     match client {
         GuiClient::Codex => &state.codex_launcher,
         GuiClient::Antigravity => &state.antigravity_launcher,
+        GuiClient::Devin => &state.devin_launcher,
     }
 }
 
@@ -89,6 +98,11 @@ fn detect_gui(state: &AppState, client: GuiClient) -> CodexAppInfo {
     match client {
         GuiClient::Codex => detect_codex_app(state),
         GuiClient::Antigravity => detect_antigravity_app(state),
+        GuiClient::Devin => detector::detect_devin(
+            state.store.selected_devin_path().as_deref(),
+            &state.home,
+            &state.logger,
+        ),
     }
 }
 
@@ -106,6 +120,7 @@ fn parse_client(client: &str) -> Result<GuiClient, String> {
     match client {
         "codex" => Ok(GuiClient::Codex),
         "antigravity" => Ok(GuiClient::Antigravity),
+        "devin" => Ok(GuiClient::Devin),
         _ => Err("未知客户端。".into()),
     }
 }
@@ -147,6 +162,34 @@ pub async fn choose_antigravity(state: State<'_, AppState>) -> Result<CodexAppIn
     choose_gui(state, GuiClient::Antigravity).await
 }
 
+#[tauri::command]
+pub async fn choose_devin(state: State<'_, AppState>) -> Result<CodexAppInfo, String> {
+    choose_gui(state, GuiClient::Devin).await
+}
+
+#[tauri::command]
+pub async fn open_devin_download() -> Result<(), String> {
+    blocking(move || {
+        #[cfg(target_os = "macos")]
+        let mut command = Command::new("/usr/bin/open");
+        #[cfg(target_os = "windows")]
+        let mut command = {
+            let mut command = Command::new("rundll32.exe");
+            command.arg("url.dll,FileProtocolHandler");
+            command
+        };
+        let status = command
+            .arg("https://devin.ai/download")
+            .status()
+            .map_err(|error| format!("无法打开 Devin 官方下载页：{error}"))?;
+        status
+            .success()
+            .then_some(())
+            .ok_or("无法打开 Devin 官方下载页。".into())
+    })
+    .await
+}
+
 async fn choose_gui(state: State<'_, AppState>, client: GuiClient) -> Result<CodexAppInfo, String> {
     let state = state.inner().clone();
     blocking(move || {
@@ -156,10 +199,7 @@ async fn choose_gui(state: State<'_, AppState>, client: GuiClient) -> Result<Cod
         };
         let inspected = detector::inspect(&path, &state.logger);
         if inspected.executable_path.is_some() {
-            match client {
-                GuiClient::Codex => state.store.save_selected_app_path(&path)?,
-                GuiClient::Antigravity => state.store.save_selected_antigravity_path(&path)?,
-            }
+            state.store.save_selected_gui_path(&path, client)?;
         }
         Ok(inspected)
     })
@@ -205,7 +245,8 @@ pub async fn copy_launch_script(
         let config = forwarder::resolve(&state.forwarders, &config, &state.logger)?;
         let info = detect_gui(&state, client);
         state.logger.ensure_directory()?;
-        let script = launcher::build_launch_script(&info, &config, state.logger.directory())?;
+        let script =
+            launcher::build_launch_script(&info, &config, state.logger.directory(), client)?;
         Clipboard::new()
             .and_then(|mut clipboard| clipboard.set_text(script))
             .map_err(|error| format!("无法写入剪贴板：{error}"))?;
@@ -228,7 +269,9 @@ pub async fn launch_client(
         let client = parse_client(&client)?;
         let config = state.store.save_config(config)?;
         let config = forwarder::resolve(&state.forwarders, &config, &state.logger)?;
-        refresh_collaboration(&state, &config);
+        if client != GuiClient::Devin {
+            refresh_collaboration(&state, &config);
+        }
         let info = detect_gui(&state, client);
         Ok(launcher::launch_with_proxy_for(
             &info,
@@ -296,7 +339,10 @@ pub async fn verify_proxy_traffic(
 }
 
 #[tauri::command]
-pub async fn stop_client(client: String, state: State<'_, AppState>) -> Result<ActionResult, String> {
+pub async fn stop_client(
+    client: String,
+    state: State<'_, AppState>,
+) -> Result<ActionResult, String> {
     let state = state.inner().clone();
     blocking(move || {
         let client = parse_client(&client)?;
@@ -505,6 +551,102 @@ pub async fn refresh_agy(
     .await
 }
 
+fn prepare_cli_proxy(
+    state: &AppState,
+    config: CodexProxyConfig,
+) -> Result<CodexProxyConfig, ActionResult> {
+    let config = state
+        .store
+        .save_config(config)
+        .map_err(|message| ActionResult {
+            success: false,
+            message,
+        })?;
+    let config =
+        forwarder::resolve(&state.forwarders, &config, &state.logger).map_err(|message| {
+            ActionResult {
+                success: false,
+                message,
+            }
+        })?;
+    if !config.enabled {
+        return Err(ActionResult {
+            success: false,
+            message: "请先启用代理。".into(),
+        });
+    }
+    let proxy_test = proxy::test(&config, &state.logger);
+    if !proxy_test.success {
+        return Err(ActionResult {
+            success: false,
+            message: format!("代理不可用：{}", proxy_test.message),
+        });
+    }
+    Ok(config)
+}
+
+#[tauri::command]
+pub async fn install_codex_cli(
+    config: CodexProxyConfig,
+    state: State<'_, AppState>,
+) -> Result<ActionResult, String> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let config = match prepare_cli_proxy(&state, config) {
+            Ok(value) => value,
+            Err(result) => return Ok(result),
+        };
+        let codex = detect_codex_app(&state);
+        Ok(codex_cli::install_with_proxy(
+            &codex,
+            &state.home,
+            &config,
+            &state.logger,
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn launch_codex_cli(
+    config: CodexProxyConfig,
+    state: State<'_, AppState>,
+) -> Result<ActionResult, String> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let config = match prepare_cli_proxy(&state, config) {
+            Ok(value) => value,
+            Err(result) => return Ok(result),
+        };
+        let info = snapshot(&state).codex_cli;
+        Ok(codex_cli::launch_terminal(&info, &config, &state.logger))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn login_codex_cli(
+    config: CodexProxyConfig,
+    state: State<'_, AppState>,
+) -> Result<ActionResult, String> {
+    let state = state.inner().clone();
+    blocking(move || {
+        let config = match prepare_cli_proxy(&state, config) {
+            Ok(value) => value,
+            Err(result) => return Ok(result),
+        };
+        let info = snapshot(&state).codex_cli;
+        Ok(codex_cli::launch_login(&info, &config, &state.logger))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn refresh_codex_cli(state: State<'_, AppState>) -> Result<CodexCliInfo, String> {
+    let state = state.inner().clone();
+    blocking(move || Ok(snapshot(&state).codex_cli)).await
+}
+
 #[tauri::command]
 pub async fn set_collaboration(
     codex_to_agy: bool,
@@ -565,6 +707,7 @@ pub fn run() {
                 home,
                 codex_launcher: Arc::new(Mutex::new(LauncherState::default())),
                 antigravity_launcher: Arc::new(Mutex::new(LauncherState::default())),
+                devin_launcher: Arc::new(Mutex::new(LauncherState::default())),
                 forwarders: Arc::new(ForwarderHub::new()),
                 agy_login: Arc::new(Mutex::new(None)),
             });
@@ -590,6 +733,8 @@ pub fn run() {
             detect_codex,
             choose_codex,
             choose_antigravity,
+            choose_devin,
+            open_devin_download,
             test_proxy,
             copy_launch_script,
             launch_client,
@@ -608,6 +753,10 @@ pub fn run() {
             copy_agy_login_url,
             launch_agy,
             refresh_agy,
+            install_codex_cli,
+            launch_codex_cli,
+            login_codex_cli,
+            refresh_codex_cli,
             set_collaboration,
             open_logs
         ])
@@ -621,6 +770,7 @@ fn gui_file_dialog(client: GuiClient) -> rfd::FileDialog {
         .set_title(match client {
             GuiClient::Codex => "选择 Codex.app",
             GuiClient::Antigravity => "选择 Antigravity.app",
+            GuiClient::Devin => "选择 Devin Desktop.app / Windsurf.app",
         })
         .set_directory("/Applications")
         .add_filter("macOS 应用", &["app"])
@@ -632,6 +782,7 @@ fn gui_file_dialog(client: GuiClient) -> rfd::FileDialog {
         .set_title(match client {
             GuiClient::Codex => "选择 Codex.exe 或 ChatGPT.exe",
             GuiClient::Antigravity => "选择 Antigravity.exe",
+            GuiClient::Devin => "选择 Devin Desktop / Windsurf 可执行文件",
         })
         .add_filter("Windows 应用", &["exe"])
 }

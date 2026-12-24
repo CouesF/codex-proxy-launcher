@@ -5,6 +5,7 @@ import type {
   AgyInstallProgress,
   AgyLoginStart,
   CodexAppInfo,
+  CodexCliInfo,
   CodexProxyApi,
   CodexProxyConfig,
   CodexStatus,
@@ -45,6 +46,12 @@ export const codexProxy: CodexProxyApi = Object.freeze({
   detectWorkspace: () => call<WorkspaceSnapshot>('detect_workspace'),
   chooseCodex: () => call<CodexAppInfo>('choose_codex'),
   chooseAntigravity: () => call<CodexAppInfo>('choose_antigravity'),
+  chooseDevin: () => call<CodexAppInfo>('choose_devin'),
+  openDevinDownload: () => {
+    if (inTauri()) return call<void>('open_devin_download')
+    window.open('https://devin.ai/download', '_blank', 'noopener,noreferrer')
+    return Promise.resolve()
+  },
   testProxy: (config: CodexProxyConfig) =>
     call<ProxyTestResult>('test_proxy', { config }),
   copyLaunchScript: (config: CodexProxyConfig, client: GuiClient) =>
@@ -73,6 +80,13 @@ export const codexProxy: CodexProxyApi = Object.freeze({
     call<ActionResult>('launch_agy', { config }),
   refreshAgy: (config: CodexProxyConfig) =>
     call<AgyInfo>('refresh_agy', { config }),
+  installCodexCli: (config: CodexProxyConfig) =>
+    call<ActionResult>('install_codex_cli', { config }),
+  launchCodexCli: (config: CodexProxyConfig) =>
+    call<ActionResult>('launch_codex_cli', { config }),
+  loginCodexCli: (config: CodexProxyConfig) =>
+    call<ActionResult>('login_codex_cli', { config }),
+  refreshCodexCli: () => call<CodexCliInfo>('refresh_codex_cli'),
   setCollaboration: (
     codexToAgy: boolean,
     agyToCodex: boolean,

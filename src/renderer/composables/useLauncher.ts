@@ -5,6 +5,7 @@ import {
   type AgyInfo,
   type AgyInstallProgress,
   type CodexAppInfo,
+  type CodexCliInfo,
   type CodexStatus,
   type CollaborationStatus,
   type GuiClient,
@@ -28,6 +29,7 @@ export type Operation =
   | 'logs'
   | 'agy'
   | 'install'
+  | 'codexcli'
   | 'collab'
 
 const emptyCollaboration = (): CollaborationStatus => ({
@@ -57,11 +59,18 @@ export function useLauncher() {
   const config = reactive({ ...defaultConfig })
   const codexInfo = ref<CodexAppInfo>({ ...emptyAppInfo })
   const antigravityInfo = ref<CodexAppInfo>({ ...emptyAppInfo })
+  const devinInfo = ref<CodexAppInfo>({ ...emptyAppInfo })
   const agyInfo = ref<AgyInfo>({ installed: false, loggedIn: false })
+  const codexCliInfo = ref<CodexCliInfo>({
+    installed: false,
+    loggedIn: false,
+    bundled: false,
+  })
   const collaboration = ref<CollaborationStatus>(emptyCollaboration())
   const statuses = reactive<Record<GuiClient, CodexStatus>>({
     codex: emptyStatus(),
     antigravity: emptyStatus(),
+    devin: emptyStatus(),
   })
   const launchResults = reactive<Partial<Record<GuiClient, LaunchResult>>>({})
   const trafficResults = reactive<
@@ -161,7 +170,9 @@ export function useLauncher() {
   function applyWorkspace(workspace: WorkspaceSnapshot): void {
     codexInfo.value = workspace.codex
     antigravityInfo.value = workspace.antigravity
+    devinInfo.value = workspace.devin
     agyInfo.value = workspace.agy
+    codexCliInfo.value = workspace.codexCli
     collaboration.value = workspace.collaboration
   }
 
@@ -171,16 +182,18 @@ export function useLauncher() {
   }
 
   async function refreshStatuses(): Promise<void> {
-    const [codex, antigravity] = await Promise.all([
+    const [codex, antigravity, devin] = await Promise.all([
       codexProxy.getClientStatus('codex'),
       codexProxy.getClientStatus('antigravity'),
+      codexProxy.getClientStatus('devin'),
     ])
     statuses.codex = codex
     statuses.antigravity = antigravity
+    statuses.devin = devin
   }
 
   function infoOf(client: GuiClient): CodexAppInfo {
-    return client === 'codex' ? codexInfo.value : antigravityInfo.value
+    return { codex: codexInfo, antigravity: antigravityInfo, devin: devinInfo }[client].value
   }
 
   function canLaunch(client: GuiClient): boolean {
@@ -197,12 +210,12 @@ export function useLauncher() {
 
   async function chooseClient(client: GuiClient): Promise<void> {
     await run('choose', async () => {
-      const info =
-        client === 'codex'
-          ? await codexProxy.chooseCodex()
-          : await codexProxy.chooseAntigravity()
-      if (client === 'codex') codexInfo.value = info
-      else antigravityInfo.value = info
+      const choose = {
+        codex: codexProxy.chooseCodex,
+        antigravity: codexProxy.chooseAntigravity,
+        devin: codexProxy.chooseDevin,
+      }[client]
+      const info = await choose()
       await refreshWorkspace()
       setNotice(
         info.executablePath
@@ -212,13 +225,17 @@ export function useLauncher() {
     })
   }
 
+  async function openDevinDownload(): Promise<void> {
+    try {
+      await codexProxy.openDevinDownload()
+    } catch (error) {
+      setNotice(readableError(error), 'error')
+    }
+  }
+
   async function testProxy(): Promise<void> {
     await run('test', async () => {
       proxyTest.value = await codexProxy.testProxy({ ...config })
-      setNotice(
-        proxyTest.value.message,
-        proxyTest.value.success ? 'info' : 'error',
-      )
     })
   }
 
@@ -355,6 +372,39 @@ export function useLauncher() {
     })
   }
 
+  async function installCodexCli(): Promise<void> {
+    await run('codexcli', async () => {
+      const result = await codexProxy.installCodexCli({ ...config })
+      await refreshWorkspace()
+      setNotice(result.message, result.success ? 'info' : 'error')
+    })
+  }
+
+  async function launchCodexCli(): Promise<void> {
+    await run('codexcli', async () => {
+      const result = await codexProxy.launchCodexCli({ ...config })
+      await refreshWorkspace()
+      setNotice(result.message, result.success ? 'info' : 'error')
+    })
+  }
+
+  async function loginCodexCli(): Promise<void> {
+    await run('codexcli', async () => {
+      const result = await codexProxy.loginCodexCli({ ...config })
+      setNotice(result.message, result.success ? 'info' : 'error')
+    })
+  }
+
+  async function refreshCodexCli(): Promise<void> {
+    await run('codexcli', async () => {
+      codexCliInfo.value = await codexProxy.refreshCodexCli()
+      await refreshWorkspace()
+      setNotice(
+        codexCliInfo.value.loggedIn ? 'Codex CLI 已登录。' : 'Codex CLI 尚未登录。',
+      )
+    })
+  }
+
   async function refreshAgy(): Promise<void> {
     await run('agy', async () => {
       agyInfo.value = await codexProxy.refreshAgy({ ...config })
@@ -428,6 +478,7 @@ export function useLauncher() {
   return {
     config,
     agyInfo,
+    codexCliInfo,
     collaboration,
     statuses,
     launchResults,
@@ -452,6 +503,7 @@ export function useLauncher() {
     canLaunch,
     detectAll,
     chooseClient,
+    openDevinDownload,
     testProxy,
     launchClient,
     launchDirectly,
@@ -464,6 +516,10 @@ export function useLauncher() {
     submitLoginCode,
     launchAgy,
     refreshAgy,
+    installCodexCli,
+    launchCodexCli,
+    loginCodexCli,
+    refreshCodexCli,
     setCollaboration,
     openLogs,
     addWhitelistEntries,
@@ -472,7 +528,7 @@ export function useLauncher() {
 }
 
 export function clientLabel(client: GuiClient): string {
-  return client === 'codex' ? 'Codex' : 'Antigravity'
+  return { codex: 'Codex', antigravity: 'Antigravity', devin: 'Devin' }[client]
 }
 
 export function runtimeLabel(info: CodexAppInfo): string {

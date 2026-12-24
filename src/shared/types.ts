@@ -1,5 +1,5 @@
 export type ProxyProtocol = 'socks5' | 'http' | 'httpsauth'
-export type GuiClient = 'codex' | 'antigravity'
+export type GuiClient = 'codex' | 'antigravity' | 'devin'
 
 export interface CodexProxyConfig {
   enabled: boolean
@@ -29,6 +29,15 @@ export interface CodexAppInfo {
   proxySwitchCompatible: boolean
   isRunning: boolean
   pidList: number[]
+  warning?: string
+}
+
+export interface CodexCliInfo {
+  installed: boolean
+  path?: string
+  version?: string
+  loggedIn: boolean
+  bundled: boolean
   warning?: string
 }
 
@@ -73,7 +82,9 @@ export interface CollaborationStatus {
 
 export interface WorkspaceSnapshot {
   codex: CodexAppInfo
+  codexCli: CodexCliInfo
   antigravity: CodexAppInfo
+  devin: CodexAppInfo
   agy: AgyInfo
   collaboration: CollaborationStatus
 }
@@ -133,6 +144,8 @@ export interface CodexProxyApi {
   detectWorkspace(): Promise<WorkspaceSnapshot>
   chooseCodex(): Promise<CodexAppInfo>
   chooseAntigravity(): Promise<CodexAppInfo>
+  chooseDevin(): Promise<CodexAppInfo>
+  openDevinDownload(): Promise<void>
   testProxy(config: CodexProxyConfig): Promise<ProxyTestResult>
   copyLaunchScript(config: CodexProxyConfig, client: GuiClient): Promise<ActionResult>
   launchClient(config: CodexProxyConfig, client: GuiClient): Promise<LaunchResult>
@@ -153,6 +166,10 @@ export interface CodexProxyApi {
   copyAgyLoginUrl(url: string): Promise<ActionResult>
   launchAgy(config: CodexProxyConfig): Promise<ActionResult>
   refreshAgy(config: CodexProxyConfig): Promise<AgyInfo>
+  installCodexCli(config: CodexProxyConfig): Promise<ActionResult>
+  launchCodexCli(config: CodexProxyConfig): Promise<ActionResult>
+  loginCodexCli(config: CodexProxyConfig): Promise<ActionResult>
+  refreshCodexCli(): Promise<CodexCliInfo>
   setCollaboration(
     codexToAgy: boolean,
     agyToCodex: boolean,

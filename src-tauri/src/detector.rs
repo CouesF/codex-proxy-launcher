@@ -189,6 +189,86 @@ fn parse_store_candidates(output: &[u8]) -> Result<Vec<PathBuf>, serde_json::Err
     })
 }
 
+pub fn detect_devin(
+    preferred_path: Option<&str>,
+    _home: &Path,
+    logger: &AppLogger,
+) -> CodexAppInfo {
+    let mut candidates: Vec<PathBuf> = preferred_path.into_iter().map(PathBuf::from).collect();
+    #[cfg(target_os = "macos")]
+    for name in ["Devin.app", "Devin Desktop.app", "Windsurf.app"] {
+        candidates.push(Path::new("/Applications").join(name));
+        candidates.push(_home.join("Applications").join(name));
+    }
+    #[cfg(target_os = "windows")]
+    for name in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(base) = env::var_os(name).map(PathBuf::from) {
+            for root in [base.join("Programs"), base] {
+                for directory in ["Devin", "Devin Desktop", "Windsurf", "Cognition/Devin"] {
+                    for executable in ["Devin.exe", "Devin Desktop.exe", "Windsurf.exe"] {
+                        candidates.push(root.join(directory).join(executable));
+                    }
+                }
+            }
+        }
+    }
+    for path in candidates.into_iter().filter(|path| path.exists()) {
+        let info = inspect(&path, logger);
+        if info.installed {
+            return info;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let platform = AppPlatform::Macos;
+    #[cfg(target_os = "windows")]
+    let platform = AppPlatform::Windows;
+    missing(
+        platform,
+        "没有找到 Devin Desktop。可下载安装，或手动选择已有应用。",
+    )
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod devin_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_legacy_windsurf_bundle_as_electron() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let home =
+            std::env::temp_dir().join(format!("launcher-devin-{}-{unique}", std::process::id()));
+        let app = home.join("Windsurf.app");
+        let contents = app.join("Contents");
+        fs::create_dir_all(contents.join("Frameworks/Electron Framework.framework")).unwrap();
+        fs::create_dir_all(contents.join("MacOS")).unwrap();
+        fs::write(
+            contents.join("Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Windsurf</string>
+<key>CFBundleIdentifier</key><string>test.launcher.windsurf</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+</dict></plist>"#,
+        )
+        .unwrap();
+        let executable = contents.join("MacOS/Windsurf");
+        fs::write(&executable, "").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let info = detect_devin(app.to_str(), &home, &AppLogger::new(&home));
+        fs::remove_dir_all(&home).unwrap();
+        assert!(info.installed);
+        assert!(info.is_electron);
+        assert!(info.proxy_switch_compatible);
+        assert!(info
+            .executable_path
+            .unwrap()
+            .ends_with("/Windsurf.app/Contents/MacOS/Windsurf"));
+    }
+}
+
 pub fn inspect(path: &Path, logger: &AppLogger) -> CodexAppInfo {
     #[cfg(target_os = "windows")]
     let resolved = if path
@@ -422,7 +502,10 @@ fn detect_runtime(app_root: &Path, _executable_path: &Path) -> (CodexRuntimeType
     }
     #[cfg(target_os = "windows")]
     {
-        if app_root.join("resources/app.asar").is_file() {
+        if app_root.join("resources/app.asar").is_file()
+            || (app_root.join("resources/app/package.json").is_file()
+                && app_root.join("chrome_elf.dll").is_file())
+        {
             return (CodexRuntimeType::Electron, true);
         }
         if file_contains(_executable_path, b"proxy-server") {
@@ -522,6 +605,7 @@ pub fn detect_codex_cli(app: &CodexAppInfo, home: &Path) -> Option<PathBuf> {
             candidates.push(parent.join("resources/codex-cli/bin/codex.exe"));
         }
     }
+    candidates.push(home.join(".local/bin/codex"));
     #[cfg(target_os = "macos")]
     {
         candidates.extend([
@@ -533,12 +617,13 @@ pub fn detect_codex_cli(app: &CodexAppInfo, home: &Path) -> Option<PathBuf> {
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = home;
         for base in ["LOCALAPPDATA", "ProgramFiles"] {
             if let Some(directory) = std::env::var_os(base) {
                 let directory = PathBuf::from(directory);
-                candidates.push(directory.join("Programs/ChatGPT/resources/codex-cli/bin/codex.exe"));
+                candidates
+                    .push(directory.join("Programs/ChatGPT/resources/codex-cli/bin/codex.exe"));
                 candidates.push(directory.join("Programs/Codex/resources/codex-cli/bin/codex.exe"));
+                candidates.push(home.join(".local/bin/codex.exe"));
             }
         }
     }

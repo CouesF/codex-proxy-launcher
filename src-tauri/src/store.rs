@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::core::{normalize_config, validate_app_path, validate_config};
-use crate::types::{CodexProxyConfig, CollaborationDirection, CollaborationFlags};
+use crate::types::{CodexProxyConfig, CollaborationDirection, CollaborationFlags, GuiClient};
 
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -22,6 +22,8 @@ struct StoredSettings {
     selected_app_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selected_antigravity_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selected_devin_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     selected_agy_path: Option<String>,
     #[serde(default)]
@@ -58,6 +60,9 @@ impl SettingsStore {
             selected_antigravity_path: current
                 .as_ref()
                 .and_then(|settings| settings.selected_antigravity_path.clone()),
+            selected_devin_path: current
+                .as_ref()
+                .and_then(|settings| settings.selected_devin_path.clone()),
             selected_agy_path: current
                 .as_ref()
                 .and_then(|settings| settings.selected_agy_path.clone()),
@@ -87,6 +92,11 @@ impl SettingsStore {
             .and_then(|settings| settings.selected_antigravity_path)
     }
 
+    pub fn selected_devin_path(&self) -> Option<String> {
+        self.read()
+            .and_then(|settings| settings.selected_devin_path)
+    }
+
     pub fn selected_agy_path(&self) -> Option<String> {
         self.read().and_then(|settings| settings.selected_agy_path)
     }
@@ -95,14 +105,6 @@ impl SettingsStore {
         self.read()
             .map(|settings| settings.resolved_flags())
             .unwrap_or_default()
-    }
-
-    pub fn save_selected_app_path(&self, value: &Path) -> Result<(), String> {
-        self.save_selected_gui_path(value, true)
-    }
-
-    pub fn save_selected_antigravity_path(&self, value: &Path) -> Result<(), String> {
-        self.save_selected_gui_path(value, false)
     }
 
     pub fn save_selected_agy_path(&self, value: &Path) -> Result<(), String> {
@@ -129,13 +131,13 @@ impl SettingsStore {
         self.write(&settings)
     }
 
-    fn save_selected_gui_path(&self, value: &Path, codex: bool) -> Result<(), String> {
+    pub fn save_selected_gui_path(&self, value: &Path, client: GuiClient) -> Result<(), String> {
         let selected = validate_app_path(value)?.to_string_lossy().into_owned();
         let mut settings = self.snapshot();
-        if codex {
-            settings.selected_app_path = Some(selected);
-        } else {
-            settings.selected_antigravity_path = Some(selected);
+        match client {
+            GuiClient::Codex => settings.selected_app_path = Some(selected),
+            GuiClient::Antigravity => settings.selected_antigravity_path = Some(selected),
+            GuiClient::Devin => settings.selected_devin_path = Some(selected),
         }
         self.write(&settings)
     }
@@ -145,6 +147,7 @@ impl SettingsStore {
             config: self.get_config(),
             selected_app_path: None,
             selected_antigravity_path: None,
+            selected_devin_path: None,
             selected_agy_path: None,
             collaboration_enabled: false,
             collaboration_direction: CollaborationDirection::Off,
@@ -163,6 +166,14 @@ impl SettingsStore {
         }
         if let Some(path) = settings.selected_antigravity_path.as_deref() {
             validate_app_path(Path::new(path)).ok()?;
+        }
+        // A moved or uninstalled Devin app must not invalidate proxy settings.
+        if settings
+            .selected_devin_path
+            .as_deref()
+            .is_some_and(|path| validate_app_path(Path::new(path)).is_err())
+        {
+            settings.selected_devin_path = None;
         }
         if let Some(path) = settings.selected_agy_path.as_deref() {
             if !Path::new(path).is_absolute() {
@@ -191,7 +202,9 @@ impl SettingsStore {
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&temporary).map_err(|error| error.to_string())?;
+        let mut file = options
+            .open(&temporary)
+            .map_err(|error| error.to_string())?;
         std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|error| error.to_string())?;
         #[cfg(unix)]
         fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))
